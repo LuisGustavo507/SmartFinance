@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
 import { FinanceStore } from './finance-store';
-import { Entry } from './api';
+import { Entry, Wallet } from './api';
 import { vi } from 'vitest';
 import { ActionConfirmation } from './action-confirmation';
 
@@ -135,6 +135,48 @@ describe('FinanceStore', () => {
     ]);
     await creation;
     expect(store.categories()[0].name).toBe('Mercado');
+  });
+
+  it('renames a wallet and updates it without changing its balance', async () => {
+    const wallet: Wallet = { id: 7, ownerUserId: 1, name: 'Dinheiro',
+      type: 'CARTEIRA_DINHEIRO', institutionName: null, initialBalance: 10,
+      estimatedBalance: 15, initialBalanceDate: '2026-11-01', active: true };
+    store.wallets.set([wallet]);
+    store.startWalletRename(wallet);
+    store.editingWalletName = ' Reserva ';
+    const saving = store.renameWallet();
+    expect(store.busy()).toBe(true);
+    http.expectOne('/api/auth/csrf').flush(null);
+    await Promise.resolve();
+    const request = http.expectOne('/api/wallets/7/name');
+    expect(request.request.method).toBe('PATCH');
+    expect(request.request.body).toEqual({ name: 'Reserva' });
+    request.flush({ ...wallet, name: 'Reserva' });
+    await saving;
+    expect(store.wallets()).toEqual([{ ...wallet, name: 'Reserva' }]);
+    expect(store.editingWalletId).toBeNull();
+    expect(store.notice()).toBe('Carteira renomeada.');
+    expect(store.busy()).toBe(false);
+  });
+
+  it('keeps the wallet rename open and explains duplicate names', async () => {
+    const wallet: Wallet = { id: 7, ownerUserId: 1, name: 'Dinheiro',
+      type: 'CARTEIRA_DINHEIRO', institutionName: null, initialBalance: 10,
+      estimatedBalance: 15, initialBalanceDate: '2026-11-01', active: true };
+    store.wallets.set([wallet]);
+    store.startWalletRename(wallet);
+    store.editingWalletName = 'Reserva';
+    const saving = store.renameWallet();
+    http.expectOne('/api/auth/csrf').flush(null);
+    await Promise.resolve();
+    http.expectOne('/api/wallets/7/name').flush(null,
+      { status: 409, statusText: 'Conflict' });
+    await saving;
+    expect(store.editingWalletId).toBe(7);
+    expect(store.editingWalletName).toBe('Reserva');
+    expect(store.wallets()).toEqual([wallet]);
+    expect(store.error()).toContain('Já existe uma carteira');
+    expect(store.notice()).toBe('');
   });
 
   it('deactivates a category for new records and can reactivate it', async () => {

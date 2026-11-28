@@ -66,10 +66,39 @@
                 @if (wallet.institutionName) { · {{ wallet.institutionName }} }
               </small>
             </div>
-            <span class="badge" [class.inactive]="!wallet.active">{{ wallet.active ? 'Ativa' : 'Inativa' }}</span>
+            <div class="wallet-actions">
+              <span class="badge" [class.inactive]="!wallet.active">{{ wallet.active ? 'Ativa' : 'Inativa' }}</span>
+              <p-button icon="pi pi-pencil" [ariaLabel]="'Renomear carteira ' + wallet.name"
+                        [title]="'Renomear carteira ' + wallet.name" severity="secondary"
+                        [text]="true" [disabled]="store.busy()"
+                        (onClick)="store.startWalletRename(wallet)" />
+            </div>
           </div>
         </p-card>
       }
     }
   </section>
 </div>
+
+<app-maintenance-dialog #editor dialogTitle="Renomear carteira"
+                        [visible]="store.editingWalletId !== null"
+                        [hasUnsavedChanges]="walletNameDirty" [busy]="store.busy()"
+                        (closeRequested)="closeEditor()">
+  @if (editedWallet(); as wallet) {
+    <form (ngSubmit)="store.renameWallet()" class="form">
+      <label for="wallet-edit-name">Nome da carteira</label>
+      <input pInputText id="wallet-edit-name" name="wallet-edit-name"
+             [(ngModel)]="store.editingWalletName" required maxlength="120"
+             autocomplete="off" />
+      <small class="muted">O saldo e os lançamentos desta carteira não serão alterados.</small>
+      @if (store.error()) { <p class="alert" role="alert">{{ store.error() }}</p> }
+      <div class="form-actions">
+        <p-button type="button" label="Cancelar" severity="secondary" [text]="true"
+                  (onClick)="editor.requestClose()" />
+        <p-button type="submit" label="Salvar nome" [loading]="store.busy()"
+                  [disabled]="store.busy() || !store.editingWalletName.trim() ||
+                    store.editingWalletName.trim() === wallet.name" />
+      </div>
+    </form>
+  }
+</app-maintenance-dialog>

@@ -55,6 +55,15 @@ public class Wallets {
         return store.findForOwner(id, authenticatedUserId).map(this::withBalance);
     }
 
+    @Transactional
+    public Optional<Wallet> rename(int id, int authenticatedUserId, String name) {
+        String trimmedName = name.strip();
+        if (trimmedName.isEmpty()) {
+            throw new IllegalArgumentException("Nome obrigatório.");
+        }
+        return store.rename(id, authenticatedUserId, trimmedName).map(this::withBalance);
+    }
+
     private Wallet withBalance(Wallet wallet) {
         return wallet.withEstimatedBalance(balances.estimate(wallet.ownerUserId(), wallet.id()));
     }

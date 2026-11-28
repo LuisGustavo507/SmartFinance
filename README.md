@@ -24,6 +24,7 @@ mais amplo; este README descreve o que o código faz e como executá-lo.
 | `POST /api/wallets` | `{ "name", "type"?, "institutionName"?, "initialBalance", "initialBalanceDate" }` → `201`; `type` padrão `CARTEIRA_DINHEIRO` |
 | `GET /api/institutions` | Catálogo global de instituições ativas (sem `ownerUserId`) |
 | `GET /api/wallets` e `GET /api/wallets/{id}` | Somente carteiras do usuário autenticado |
+| `PATCH /api/wallets/{id}/name` | `{ "name": "Novo nome" }` → renomeia carteira própria sem alterar saldo ou tipo; nome repetido → `409`; alheia/inexistente → `404` |
 | `POST /api/categories` | `{ "name", "kind": "RECEITA" ou "DESPESA" }` → `201` com categoria |
 | `GET /api/categories` | Lista apenas as categorias do usuário autenticado |
 | `PATCH /api/categories/{id}/status` | `{ "active": false }` ou `{ "active": true }` → desativa/reativa categoria própria; alheia/inexistente → `404` |
@@ -93,7 +94,8 @@ receitas realizadas **menos** despesas realizadas **menos** transferências
 enviadas **mais** transferências recebidas **menos** pagamentos de fatura de
 cartão **menos** pagamentos de contas a pagar não estornados. É calculado sob demanda a partir
 dos fatos registrados, pode ser negativo e não representa saldo bancário
-confirmado. Alteração e exclusão de carteiras e conciliação bancária ainda não existem.
+confirmado. É possível renomear a carteira; alterar saldo/tipo, excluir
+carteiras e conciliar com o banco ainda não são funcionalidades disponíveis.
 
 Categorias também pertencem sempre ao usuário autenticado: `ownerUserId`
 enviado pelo cliente é ignorado. O nome é aparado nas pontas; dentro da
@@ -543,7 +545,7 @@ O app é mobile-first e usa rotas com carregamento sob demanda:
 |---|---|
 | `/login` | Cadastro e login; usuário autenticado é redirecionado para a home |
 | `/` | Home com saldo total, resumo separado em efetivado e previsto/a pagar, resultado projetado, últimos lançamentos e atalhos |
-| `/carteiras` | Cadastro e saldo estimado de cada carteira |
+| `/carteiras` | Cadastro, renomeação e saldo estimado de cada carteira |
 | `/lancamentos` | Registro e lista por mês, previsões, séries finitas e detalhes/edição em modal |
 | `/cartoes` | Cadastro, edição e ativação de cartões |
 | `/faturas` | Faturas por cartão e mês, gastos e total bruto, estorno, créditos e pagamento |

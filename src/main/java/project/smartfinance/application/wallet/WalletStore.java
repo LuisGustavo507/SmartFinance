@@ -15,4 +15,6 @@ public interface WalletStore {
     List<Wallet> listForOwner(int ownerUserId);
 
     Optional<Wallet> findForOwner(int id, int ownerUserId);
+
+    Optional<Wallet> rename(int id, int ownerUserId, String name);
 }

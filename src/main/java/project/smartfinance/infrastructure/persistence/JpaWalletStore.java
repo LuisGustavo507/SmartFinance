@@ -97,6 +97,23 @@ class JpaWalletStore implements WalletStore {
                 .map(this::toDomain);
     }
 
+    @Override
+    public Optional<Wallet> rename(int id, int ownerUserId, String name) {
+        return entityManager.createQuery("""
+                select c from ContaFinanceira c
+                where c.id = :id and c.ownerUserId = :ownerId
+                """, ContaFinanceira.class)
+                .setParameter("id", id)
+                .setParameter("ownerId", ownerUserId)
+                .getResultStream()
+                .findFirst()
+                .map(entity -> {
+                    entity.setNome(name);
+                    entityManager.flush();
+                    return toDomain(entity);
+                });
+    }
+
     private Wallet toDomain(ContaFinanceira entity) {
         return toDomain(entity, entity.getInstituicaoNomeOutro());
     }

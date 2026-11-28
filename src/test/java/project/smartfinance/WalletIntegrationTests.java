@@ -2,6 +2,7 @@ package project.smartfinance;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -189,6 +190,66 @@ class WalletIntegrationTests {
                                  "initialBalanceDate":"2026-01-01"}
                                 """))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void renamesOnlyOwnWalletWithoutChangingFinancialDetails() throws Exception {
+        Cookie aliceCsrf = csrf();
+        Cookie bobCsrf = csrf();
+        register(aliceCsrf, "wallet-rename-alice@example.test");
+        register(bobCsrf, "wallet-rename-bob@example.test");
+        Cookie aliceAccess = login(aliceCsrf, "wallet-rename-alice@example.test");
+        Cookie bobAccess = login(bobCsrf, "wallet-rename-bob@example.test");
+
+        MvcResult created = mvc.perform(post("/api/wallets").cookie(aliceCsrf, aliceAccess)
+                        .header("X-XSRF-TOKEN", aliceCsrf.getValue())
+                        .contentType("application/json")
+                        .content("""
+                                {"name":"Dinheiro","initialBalance":25.50,
+                                 "initialBalanceDate":"2026-01-01"}
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn();
+        int id = Integer.parseInt(com.jayway.jsonpath.JsonPath.read(
+                created.getResponse().getContentAsString(), "$.id").toString());
+
+        mvc.perform(patch("/api/wallets/{id}/name", id).cookie(aliceAccess)
+                        .contentType("application/json").content("{\"name\":\"Outra\"}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(patch("/api/wallets/{id}/name", id).cookie(bobCsrf, bobAccess)
+                        .header("X-XSRF-TOKEN", bobCsrf.getValue())
+                        .contentType("application/json").content("{\"name\":\"Outra\"}"))
+                .andExpect(status().isNotFound());
+        mvc.perform(patch("/api/wallets/{id}/name", id).cookie(aliceCsrf, aliceAccess)
+                        .header("X-XSRF-TOKEN", aliceCsrf.getValue())
+                        .contentType("application/json").content("{\"name\":\"  \"}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(patch("/api/wallets/{id}/name", id).cookie(aliceCsrf, aliceAccess)
+                        .header("X-XSRF-TOKEN", aliceCsrf.getValue())
+                        .contentType("application/json")
+                        .content("{\"name\":\"  Reserva  \",\"initialBalance\":999,\"ownerUserId\":999}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Reserva"))
+                .andExpect(jsonPath("$.initialBalance").value(25.50))
+                .andExpect(jsonPath("$.type").value("CARTEIRA_DINHEIRO"));
+        mvc.perform(get("/api/wallets/{id}", id).cookie(aliceAccess))
+                .andExpect(jsonPath("$.name").value("Reserva"))
+                .andExpect(jsonPath("$.initialBalance").value(25.50));
+
+        mvc.perform(post("/api/wallets").cookie(aliceCsrf, aliceAccess)
+                        .header("X-XSRF-TOKEN", aliceCsrf.getValue())
+                        .contentType("application/json")
+                        .content("""
+                                {"name":"Ocupado","initialBalance":0,
+                                 "initialBalanceDate":"2026-01-01"}
+                                """))
+                .andExpect(status().isCreated());
+        mvc.perform(patch("/api/wallets/{id}/name", id).cookie(aliceCsrf, aliceAccess)
+                        .header("X-XSRF-TOKEN", aliceCsrf.getValue())
+                        .contentType("application/json").content("{\"name\":\"Ocupado\"}"))
+                .andExpect(status().isConflict());
+        mvc.perform(get("/api/wallets/{id}", id).cookie(aliceAccess))
+                .andExpect(jsonPath("$.name").value("Reserva"));
     }
 
     private Cookie csrf() throws Exception {

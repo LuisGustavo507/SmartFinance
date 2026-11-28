@@ -53,6 +53,8 @@ export class FinanceStore {
   walletType: WalletType = 'CARTEIRA_DINHEIRO';
   walletInstitutionChoice = '';
   walletInstitutionName = '';
+  editingWalletId: number | null = null;
+  editingWalletName = '';
 
   get walletInstitution(): string {
     return this.walletInstitutionChoice === 'OUTRA'
@@ -255,6 +257,39 @@ export class FinanceStore {
       this.wallets.set(await firstValueFrom(this.api.wallets()));
     } catch (error) {
       this.error.set(this.message(error, 'Não foi possível criar a carteira.'));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  startWalletRename(wallet: Wallet): void {
+    this.error.set('');
+    this.notice.set('');
+    this.editingWalletId = wallet.id;
+    this.editingWalletName = wallet.name;
+  }
+
+  async renameWallet(): Promise<void> {
+    const id = this.editingWalletId;
+    const name = this.editingWalletName.trim();
+    if (id === null || !name || this.busy()) return;
+    this.error.set('');
+    this.notice.set('');
+    this.busy.set(true);
+    try {
+      await firstValueFrom(this.api.csrf());
+      const updated = await firstValueFrom(this.api.renameWallet(id, name));
+      this.wallets.update(wallets => wallets.map(wallet => wallet.id === id ? updated : wallet));
+      this.editingWalletId = null;
+      this.notice.set('Carteira renomeada.');
+    } catch (error) {
+      if (error instanceof HttpErrorResponse && error.status === 409) {
+        this.error.set('Já existe uma carteira com este nome.');
+      } else if (error instanceof HttpErrorResponse && error.status === 404) {
+        this.error.set('Esta carteira não está mais disponível. Atualize a página e tente novamente.');
+      } else {
+        this.error.set(this.message(error, 'Não foi possível renomear a carteira.'));
+      }
     } finally {
       this.busy.set(false);
     }

@@ -289,6 +289,10 @@ export class Api {
     });
   }
 
+  renameWallet(id: number, name: string): Observable<Wallet> {
+    return this.http.patch<Wallet>(`/api/wallets/${id}/name`, { name });
+  }
+
   institutions(): Observable<Institution[]> {
     return this.http.get<Institution[]>('/api/institutions');
   }

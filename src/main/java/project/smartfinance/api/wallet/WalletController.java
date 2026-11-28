@@ -16,6 +16,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -57,6 +58,14 @@ class WalletController {
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
+    @PatchMapping("/{id}/name")
+    ResponseEntity<Wallet> rename(@PathVariable int id, @Valid @RequestBody RenameWalletRequest request,
+            Authentication authentication) {
+        int ownerId = ((RegisteredUser) authentication.getPrincipal()).id();
+        return wallets.rename(id, ownerId, request.name()).map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.notFound().build());
+    }
+
     @ExceptionHandler(DataIntegrityViolationException.class)
     ResponseEntity<Void> conflict() {
         return ResponseEntity.status(HttpStatus.CONFLICT).build();
@@ -73,5 +82,8 @@ class WalletController {
             @Size(max = 120) String institutionName,
             @NotNull @Digits(integer = 17, fraction = 2) BigDecimal initialBalance,
             @NotNull LocalDate initialBalanceDate) {
+    }
+
+    record RenameWalletRequest(@NotBlank @Size(max = 120) String name) {
     }
 }
