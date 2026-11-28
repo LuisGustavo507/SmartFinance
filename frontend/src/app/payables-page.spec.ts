@@ -60,9 +60,15 @@ describe('PayablesPage', () => {
     expect(text).not.toContain('Consultar');
     expect(text).not.toContain('Detalhes');
     expect(text).toContain('Pagar');
+    expect(text).not.toContain('dezembro de 2026');
     const page = fixture.nativeElement as HTMLElement;
     const filter = page.querySelector('.filter') as HTMLElement;
+    const heading = page.querySelector('.payables-heading') as HTMLElement;
     const list = page.querySelector('.payable-list') as HTMLElement;
+    expect(heading.textContent).toContain('Vencimentos e atrasadas');
+    expect(heading.contains(filter)).toBe(true);
+    expect(filter.getAttribute('aria-label')).toBe('Mês de referência');
+    expect(heading.querySelector('.month-navigation.compact')).not.toBeNull();
     expect(list.tabIndex).toBe(0);
     expect(filter.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });

@@ -8,11 +8,13 @@ import { monthLabel } from './format';
   selector: 'app-month-navigation',
   imports: [FormsModule, ButtonModule, DateField],
   template: `
-    <div class="month-navigation">
+    <div class="month-navigation" [class.compact]="!showLabel">
       <p-button icon="pi pi-chevron-left" [ariaLabel]="'Mês anterior a ' + monthLabel(month)"
                 severity="secondary" [outlined]="true"
                 [style]="{ width: '44px', height: '44px' }" (onClick)="shift(-1)" />
-      <strong aria-live="polite">{{ monthLabel(month) }}</strong>
+      @if (showLabel) {
+        <strong aria-live="polite">{{ monthLabel(month) }}</strong>
+      }
       <app-date-field [inputId]="inputId" [month]="true" [ngModel]="month"
                       (ngModelChange)="change($event)" />
       <p-button icon="pi pi-chevron-right" [ariaLabel]="'Mês seguinte a ' + monthLabel(month)"
@@ -34,11 +36,15 @@ import { monthLabel } from './format';
     .month-navigation > strong { grid-area: label; min-width: 0; text-align: center; }
     .month-navigation > app-date-field { grid-area: picker; min-width: 0; }
     .month-navigation > p-button:last-child { grid-area: next; }
+    .month-navigation.compact {
+      grid-template-areas: 'previous picker next';
+    }
   `]
 })
 export class MonthNavigation {
   @Input({ required: true }) inputId = '';
   @Input({ required: true }) month = '';
+  @Input() showLabel = true;
   @Output() readonly monthChange = new EventEmitter<string>();
   readonly monthLabel = monthLabel;
 

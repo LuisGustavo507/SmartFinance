@@ -75,11 +75,16 @@
   </p-card>
 
   <div class="payables-main">
-    <p-card header="Vencimentos e atrasadas">
-      <div class="filter" role="group" aria-label="Mês de referência">
-        <app-month-navigation inputId="payables-month" [month]="month"
-                               (monthChange)="changeMonth($event)" />
-      </div>
+    <p-card>
+      <ng-template #title>
+        <div class="payables-heading">
+          <span>Vencimentos e atrasadas</span>
+          <div class="filter" role="group" aria-label="Mês de referência">
+            <app-month-navigation inputId="payables-month" [month]="month" [showLabel]="false"
+                                  (monthChange)="changeMonth($event)" />
+          </div>
+        </div>
+      </ng-template>
       <p class="muted">Contas atrasadas aparecem mesmo quando venceram em outro mês.</p>
       @if (loading()) {
         <p role="status">Carregando contas...</p>
