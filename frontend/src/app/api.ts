@@ -144,6 +144,9 @@ export interface Payable {
   dueOn: string;
   status: PayableStatus;
   createdAt: string;
+  seriesId?: number | null;
+  occurrenceNumber?: number | null;
+  totalOccurrences?: number | null;
 }
 
 export interface PayablePayment {
@@ -390,6 +393,26 @@ export class Api {
     return this.http.post<Payable>('/api/payables', data);
   }
 
+  createPayableSeries(data: {
+    categoryId: number; entityId: number | null; description: string;
+    necessity: Necessity; amount: number; dueOn: string; totalOccurrences: number
+  }): Observable<Payable[]> {
+    return this.http.post<Payable[]>('/api/payables/series', data);
+  }
+
+  updatePayableSeriesFrom(seriesId: number, number: number, data: {
+    categoryId: number; entityId: number | null; description: string;
+    necessity: Necessity; amount: number; dueOn: string
+  }): Observable<Payable[]> {
+    return this.http.put<Payable[]>(
+      `/api/payables/series/${seriesId}/occurrences/${number}`, data);
+  }
+
+  cancelPayableSeriesFrom(seriesId: number, number: number): Observable<Payable[]> {
+    return this.http.post<Payable[]>(
+      `/api/payables/series/${seriesId}/occurrences/${number}/cancel`, {});
+  }
+
   updatePayable(id: number, data: {
     categoryId: number; entityId: number | null; description: string;
     necessity: Necessity; amount: number; dueOn: string
@@ -405,8 +428,9 @@ export class Api {
     return this.http.get<PayablePayment[]>(`/api/payables/${id}/payments`);
   }
 
-  payPayable(id: number, walletId: number, paidOn: string): Observable<PayablePayment> {
-    return this.http.post<PayablePayment>(`/api/payables/${id}/payments`, { walletId, paidOn });
+  payPayable(id: number, walletId: number, paidOn: string, amount?: number): Observable<PayablePayment> {
+    return this.http.post<PayablePayment>(`/api/payables/${id}/payments`,
+      { walletId, paidOn, ...(amount === undefined ? {} : { amount }) });
   }
 
   reversePayablePayment(id: number, paymentId: number, reason: string): Observable<PayablePayment> {

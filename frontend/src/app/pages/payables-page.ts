@@ -1,6 +1,6 @@
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, Observable } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ButtonModule } from 'primeng/button';
 import { CardModule } from 'primeng/card';
@@ -12,10 +12,12 @@ import { DateField } from '../date-field';
 import { MoneyField } from '../money-field';
 import { ActionConfirmation } from '../action-confirmation';
 import { MonthNavigation } from '../month-navigation';
+import { MaintenanceDialog } from '../maintenance-dialog';
 
 @Component({
   selector: 'app-payables-page',
-  imports: [FormsModule, ButtonModule, CardModule, InputTextModule, DateField, MoneyField, MonthNavigation],
+  imports: [FormsModule, ButtonModule, CardModule, InputTextModule, DateField, MoneyField,
+    MonthNavigation, MaintenanceDialog],
   templateUrl: './payables-page.html',
   styleUrl: './payables-page.css'
 })
@@ -28,6 +30,7 @@ export class PayablesPage implements OnInit {
   readonly shortDate = shortDate;
   readonly payables = signal<Payable[]>([]);
   readonly selected = signal<Payable | null>(null);
+  readonly paymentOpen = signal(false);
   readonly payments = signal<PayablePayment[]>([]);
   readonly paymentsLoading = signal(false);
   readonly paymentsLoadFailed = signal(false);
@@ -46,7 +49,11 @@ export class PayablesPage implements OnInit {
   amount: number | null = null;
   dueOn = '';
   editingId: number | null = null;
+  editingSeriesFrom: { seriesId: number; number: number } | null = null;
+  inSeries = false;
+  totalOccurrences = 2;
   walletId: number | null = null;
+  paymentAmount: number | null = null;
   paidOn = new Date().toISOString().slice(0, 10);
   reversalReason = '';
 
@@ -56,6 +63,7 @@ export class PayablesPage implements OnInit {
 
   changeMonth(month: string): void {
     this.month = month;
+    this.paymentOpen.set(false);
     ++this.selectionRequest;
     this.selected.set(null);
     this.payments.set([]);
@@ -101,6 +109,7 @@ export class PayablesPage implements OnInit {
 
   async select(payable: Payable): Promise<void> {
     const request = ++this.selectionRequest;
+    this.paymentAmount = payable.amount;
     this.error.set('');
     this.notice.set('');
     this.selected.set(payable);
@@ -119,8 +128,24 @@ export class PayablesPage implements OnInit {
     }
   }
 
-  startEdit(payable: Payable): void {
+  openPayment(payable: Payable): void {
+    if (this.busy()) return;
+    this.walletId = null;
+    this.paymentAmount = payable.amount;
+    this.paidOn = new Date().toISOString().slice(0, 10);
+    this.paymentOpen.set(true);
+    void this.select(payable);
+  }
+
+  closePayment(): void {
+    this.paymentOpen.set(false);
+    this.error.set('');
+  }
+
+  startEdit(payable: Payable, future = false): void {
     this.editingId = payable.id;
+    this.editingSeriesFrom = future && payable.seriesId && payable.occurrenceNumber
+      ? { seriesId: payable.seriesId, number: payable.occurrenceNumber } : null;
     this.categoryId = payable.categoryId;
     this.entityId = payable.entityId;
     this.necessity = payable.necessity;
@@ -132,6 +157,9 @@ export class PayablesPage implements OnInit {
 
   resetForm(): void {
     this.editingId = null;
+    this.editingSeriesFrom = null;
+    this.inSeries = false;
+    this.totalOccurrences = 2;
     this.categoryId = null;
     this.entityId = null;
     this.necessity = null;
@@ -147,22 +175,59 @@ export class PayablesPage implements OnInit {
       this.error.set('Informe categoria, necessidade, valor positivo e vencimento.');
       return;
     }
+    if (this.editingId === null && this.inSeries &&
+        (!Number.isInteger(this.totalOccurrences) || this.totalOccurrences < 1
+          || this.totalOccurrences > 120)) {
+      this.error.set('Informe de 1 a 120 meses para a série.');
+      return;
+    }
     const editing = this.editingId;
+    const seriesFrom = this.editingSeriesFrom;
+    const inSeries = this.inSeries;
     const data = { categoryId: this.categoryId, entityId: this.entityId,
       necessity: this.necessity, description: this.description, amount: this.amount, dueOn: this.dueOn };
     this.busy.set(true);
     this.error.set('');
     try {
       await firstValueFrom(this.api.csrf());
-      const saved = await firstValueFrom(editing === null
-        ? this.api.createPayable(data) : this.api.updatePayable(editing, data));
+      const request: Observable<Payable | Payable[]> = editing === null
+        ? inSeries
+          ? this.api.createPayableSeries({ ...data, totalOccurrences: this.totalOccurrences })
+          : this.api.createPayable(data)
+        : seriesFrom
+          ? this.api.updatePayableSeriesFrom(seriesFrom.seriesId, seriesFrom.number, data)
+          : this.api.updatePayable(editing, data);
+      const result = await firstValueFrom(request);
+      const saved = Array.isArray(result) ? result[0] : result;
       this.month = saved.dueOn.slice(0, 7);
       this.resetForm();
       await this.refreshAfterMutation(editing === null
-        ? 'Conta cadastrada sem alterar o saldo.' : 'Conta atualizada.');
+        ? inSeries ? 'Série cadastrada sem alterar o saldo.' : 'Conta cadastrada sem alterar o saldo.'
+        : seriesFrom ? 'Contas pendentes da série atualizadas.' : 'Conta atualizada.');
     } catch (error) {
       this.error.set(this.message(error, editing === null
         ? 'Não foi possível cadastrar a conta.' : 'Não foi possível atualizar a conta.'));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  async cancelFuture(payable: Payable): Promise<void> {
+    if (this.busy() || !payable.seriesId || !payable.occurrenceNumber) return;
+    if (!await this.confirmation.ask('Cancelar contas futuras',
+      `Cancelar “${payable.description || payable.categoryName}” e as contas seguintes ainda não pagas?`
+        + ' Contas pagas ou já canceladas serão preservadas.',
+      'Cancelar futuras')) return;
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.error.set('');
+    try {
+      await firstValueFrom(this.api.csrf());
+      await firstValueFrom(this.api.cancelPayableSeriesFrom(
+        payable.seriesId, payable.occurrenceNumber));
+      await this.refreshAfterMutation('Contas pendentes da série canceladas. Nenhum saldo foi alterado.');
+    } catch (error) {
+      this.error.set(this.message(error, 'Não foi possível cancelar as contas futuras.'));
     } finally {
       this.busy.set(false);
     }
@@ -190,19 +255,24 @@ export class PayablesPage implements OnInit {
   async pay(): Promise<void> {
     const payable = this.selected();
     if (!payable || this.busy()) return;
-    if (this.walletId === null || !this.paidOn) {
-      this.error.set('Selecione a conta pagadora e informe a data efetiva do pagamento.');
+    if (this.walletId === null || !this.paidOn || this.paymentAmount === null
+        || this.paymentAmount <= 0) {
+      this.error.set('Informe valor integral positivo, conta pagadora e data efetiva do pagamento.');
       return;
     }
+    const finalAmount = this.paymentAmount;
     if (!await this.confirmation.ask('Confirmar pagamento',
-      `Confirmar pagamento integral de ${money(payable.amount)}? O saldo da conta será reduzido.`,
+      `Confirmar pagamento integral de ${money(finalAmount)}? O saldo da conta será reduzido.`
+        + (finalAmount !== payable.amount ? ' O valor da obrigação será atualizado.' : ''),
       'Confirmar pagamento', false)) return;
     if (this.busy() || this.selected()?.id !== payable.id) return;
     this.busy.set(true);
     this.error.set('');
     try {
       await firstValueFrom(this.api.csrf());
-      await firstValueFrom(this.api.payPayable(payable.id, this.walletId, this.paidOn));
+      await firstValueFrom(this.api.payPayable(payable.id, this.walletId, this.paidOn,
+        finalAmount === payable.amount ? undefined : finalAmount));
+      this.paymentOpen.set(false);
       await this.refreshAfterMutation('Pagamento integral registrado. Saldo e pendência atualizados.');
     } catch (error) {
       this.error.set(this.message(error, 'Não foi possível registrar o pagamento.'));
@@ -263,7 +333,7 @@ export class PayablesPage implements OnInit {
       this.selected.set(null);
       this.payables.set([]);
       this.loadFailed.set(true);
-      this.error.set('A operação foi concluída, mas não foi possível atualizar a tela. Use Consultar para recarregar.');
+      this.error.set('A operação foi concluída, mas não foi possível atualizar a tela. Use Tentar novamente para recarregar.');
     }
   }
 

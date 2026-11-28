@@ -25,7 +25,11 @@ describe('PayablesPage', () => {
       payablePayments: vi.fn(() => of([])),
       csrf: vi.fn(() => of(undefined)),
       createPayable: vi.fn(() => of(payable)),
+      createPayableSeries: vi.fn(() => of([{ ...payable, seriesId: 7,
+        occurrenceNumber: 1, totalOccurrences: 2 }])),
       updatePayable: vi.fn(() => of(payable)),
+      updatePayableSeriesFrom: vi.fn(() => of([payable])),
+      cancelPayableSeriesFrom: vi.fn(() => of([payable])),
       payPayable: vi.fn(() => of({})),
       reversePayablePayment: vi.fn(() => of({})),
       cancelPayable: vi.fn(() => of(undefined)),
@@ -41,7 +45,7 @@ describe('PayablesPage', () => {
     }).compileComponents();
   });
 
-  it('explains the balance rule and lists overdue obligations even for another month', async () => {
+  it('shows a compact month filter and overdue obligations even for another month', async () => {
     const fixture = TestBed.createComponent(PayablesPage);
     fixture.componentInstance.month = '2026-12';
     fixture.detectChanges();
@@ -49,15 +53,48 @@ describe('PayablesPage', () => {
     fixture.detectChanges();
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(api['payables']).toHaveBeenCalledWith('2026-12');
-    expect(text).toContain('O dinheiro sai apenas ao confirmar o pagamento integral');
     expect(text).toContain('Conta de luz');
     expect(text).toContain('Atrasada');
-    expect(text).toContain('Não registre a mesma despesa também em Lançamentos');
+    expect(text).not.toContain('Não registre a mesma despesa também em Lançamentos');
+    expect(text).not.toContain('Mês de vencimento');
+    expect(text).not.toContain('Consultar');
+    expect(text).not.toContain('Detalhes');
+    expect(text).toContain('Pagar');
     const page = fixture.nativeElement as HTMLElement;
     const filter = page.querySelector('.filter') as HTMLElement;
     const list = page.querySelector('.payable-list') as HTMLElement;
     expect(list.tabIndex).toBe(0);
     expect(filter.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('opens payment in a dialog and keeps history in the listing card', async () => {
+    api['payablePayments'].mockReturnValue(of([{
+      id: 9, amount: 90, paidOn: '2026-11-11', reversedAt: '2026-11-12T00:00:00Z',
+      reversalReason: 'Correção'
+    }]));
+    const fixture = TestBed.createComponent(PayablesPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    const payButton = [...host.querySelectorAll('button')]
+      .find(button => button.textContent?.trim() === 'Pagar')!;
+    payButton.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.paymentOpen()).toBe(true);
+    expect(document.querySelector('.p-dialog [role="dialog"]') ??
+      document.querySelector('[role="dialog"]')).not.toBeNull();
+    expect((document.querySelector('[role="dialog"]') as HTMLElement).textContent)
+      .toContain('Registrar pagamento integral');
+    expect(host.querySelector('.payment-history')?.textContent).toContain('Estornado');
+    expect(host.querySelectorAll('.payables-main p-card').length).toBe(1);
+    expect((document.querySelector('[role="dialog"]') as HTMLElement).textContent)
+      .not.toContain('Histórico de pagamentos');
+    fixture.componentInstance.closePayment();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.paymentOpen()).toBe(false);
+    expect(host.querySelector('.payment-history')?.textContent).toContain('Estornado');
   });
 
   it('automatically loads a new month and ignores an older response', async () => {
@@ -119,20 +156,49 @@ describe('PayablesPage', () => {
       initialBalanceDate: '2026-01-01', active: true }]);
     fixture.detectChanges();
     await fixture.whenStable();
-    await page.select(payable);
-    page.walletId = 5;
+    page.openPayment(payable);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const walletSelect = document.querySelector('#payment-wallet') as HTMLSelectElement;
+    walletSelect.value = [...walletSelect.options].find(option => option.textContent === 'Conta')!.value;
+    walletSelect.dispatchEvent(new Event('change'));
     page.paidOn = '2026-11-20';
     const confirm = vi.spyOn(TestBed.inject(ActionConfirmation), 'ask').mockResolvedValue(true);
     fixture.detectChanges();
-    const button = [...(fixture.nativeElement as HTMLElement).querySelectorAll('button')]
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const button = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')]
       .find(element => element.textContent?.includes('Registrar pagamento integral'))!;
     button.click();
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(api['payPayable']).toHaveBeenCalledWith(3, 5, '2026-11-20');
+    expect(api['payPayable']).toHaveBeenCalledWith(3, 5, '2026-11-20', undefined);
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('Pagamento integral registrado');
     expect(confirm).toHaveBeenCalledWith('Confirmar pagamento',
       expect.stringMatching(/R\$\s+100,00/), 'Confirmar pagamento', false);
+  });
+
+  it('confirms the corrected whole value and preserves it for retry after failure', async () => {
+    api['payPayable'].mockReturnValue(throwError(() => new HttpErrorResponse({ status: 503 })));
+    const fixture = TestBed.createComponent(PayablesPage);
+    const page = fixture.componentInstance;
+    fixture.detectChanges();
+    await fixture.whenStable();
+    page.openPayment(payable);
+    page.walletId = 5;
+    page.paymentAmount = 120;
+    page.paidOn = '2026-11-20';
+    const confirm = vi.spyOn(TestBed.inject(ActionConfirmation), 'ask').mockResolvedValue(true);
+    await page.pay();
+    fixture.detectChanges();
+    expect(api['payPayable']).toHaveBeenCalledWith(3, 5, '2026-11-20', 120);
+    expect(confirm).toHaveBeenCalledWith('Confirmar pagamento',
+      expect.stringMatching(/120,00.*valor da obrigação será atualizado/),
+      'Confirmar pagamento', false);
+    expect(page.paymentOpen()).toBe(true);
+    expect(page.paymentAmount).toBe(120);
+    expect((document.querySelector('[role="dialog"]') as HTMLElement).textContent)
+      .toContain('Não foi possível registrar o pagamento');
   });
 
   it('keeps the payment form and does not debit when confirmation is declined', async () => {
@@ -151,6 +217,35 @@ describe('PayablesPage', () => {
     expect(api['csrf']).not.toHaveBeenCalled();
     expect(page.walletId).toBe(5);
     expect(page.paidOn).toBe('2026-11-20');
+  });
+
+  it('creates a monthly series and edits only this and future occurrences when chosen', async () => {
+    const fixture = TestBed.createComponent(PayablesPage);
+    const page = fixture.componentInstance;
+    const store = TestBed.inject(FinanceStore);
+    store.categories.set([{ id: 2, ownerUserId: 1, name: 'Energia',
+      kind: 'DESPESA', active: true }]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    page.categoryId = 2;
+    page.necessity = 'NECESSARIA';
+    page.amount = 80;
+    page.dueOn = '2026-01-31';
+    page.inSeries = true;
+    page.totalOccurrences = 2;
+    await page.save();
+    expect(api['createPayableSeries']).toHaveBeenCalledWith(expect.objectContaining({
+      amount: 80, dueOn: '2026-01-31', totalOccurrences: 2
+    }));
+    expect(page.notice()).toContain('Série cadastrada');
+    const seriesPayable = { ...payable, seriesId: 7, occurrenceNumber: 2,
+      totalOccurrences: 2 };
+    page.startEdit(seriesPayable, true);
+    page.amount = 90;
+    await page.save();
+    expect(api['updatePayableSeriesFrom']).toHaveBeenCalledWith(7, 2,
+      expect.objectContaining({ amount: 90 }));
+    expect(page.notice()).toContain('série atualizadas');
   });
 
   it('does not suggest repeating a successful payment when refreshing the list fails', async () => {

@@ -21,7 +21,8 @@ class JdbcPayableStore implements PayableStore {
             SELECT o.id, o.owner_user_id, o.categoria_id, c.nome,
                 o.entidade_id, e.nome, o.descricao, o.necessidade,
                 o.valor, o.data_vencimento, o.cancelada_em, o.criada_em,
-                p.id IS NOT NULL AS paid
+                p.id IS NOT NULL AS paid,
+                o.serie_id, o.numero_ocorrencia, o.total_ocorrencias
             FROM conta_pagar o
             JOIN categoria c ON c.id = o.categoria_id AND c.owner_user_id = o.owner_user_id
             LEFT JOIN entidade e ON e.id = o.entidade_id AND e.owner_user_id = o.owner_user_id
@@ -47,6 +48,44 @@ class JdbcPayableStore implements PayableStore {
                 """, Integer.class, ownerId, categoryId, entityId, description,
                 necessity, amount, dueOn, now);
         return find(ownerId, id, today).orElseThrow(Payables.NotFound::new);
+    }
+
+    @Override
+    public List<Payable> createSeries(int ownerId, int categoryId, Integer entityId,
+            String description, String necessity, BigDecimal amount, List<LocalDate> dueDates,
+            OffsetDateTime now, LocalDate today) {
+        int seriesId = jdbc.queryForObject("""
+                INSERT INTO serie_conta_pagar (owner_user_id, criada_em)
+                VALUES (?, ?) RETURNING id
+                """, Integer.class, ownerId, now);
+        for (int index = 0; index < dueDates.size(); index++) {
+            jdbc.update("""
+                    INSERT INTO conta_pagar (owner_user_id, categoria_id, entidade_id,
+                        descricao, necessidade, valor, data_vencimento, criada_em,
+                        serie_id, numero_ocorrencia, total_ocorrencias)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """, ownerId, categoryId, entityId, description, necessity, amount,
+                    dueDates.get(index), now, seriesId, index + 1, dueDates.size());
+        }
+        return series(ownerId, seriesId, today);
+    }
+
+    @Override
+    public List<Payable> series(int ownerId, int seriesId, LocalDate today) {
+        return jdbc.query(SELECT_PAYABLES + """
+                WHERE o.owner_user_id = ? AND o.serie_id = ?
+                ORDER BY o.numero_ocorrencia
+                """, (rs, row) -> toPayable(rs, today), ownerId, seriesId);
+    }
+
+    @Override
+    public void lockSeries(int ownerId, int seriesId) {
+        if (jdbc.query("""
+                SELECT id FROM conta_pagar WHERE owner_user_id = ? AND serie_id = ?
+                ORDER BY id FOR UPDATE
+                """, (rs, row) -> rs.getInt(1), ownerId, seriesId).isEmpty()) {
+            throw new Payables.NotFound();
+        }
     }
 
     @Override
@@ -109,6 +148,12 @@ class JdbcPayableStore implements PayableStore {
     }
 
     @Override
+    public void correctAmount(int ownerId, int id, BigDecimal amount) {
+        jdbc.update("UPDATE conta_pagar SET valor = ? WHERE owner_user_id = ? AND id = ?",
+                amount, ownerId, id);
+    }
+
+    @Override
     public Optional<PayablePayment> payment(int ownerId, int payableId, int paymentId) {
         return jdbc.query("""
                 SELECT id, owner_user_id, conta_pagar_id, conta_financeira_id, valor,
@@ -146,7 +191,9 @@ class JdbcPayableStore implements PayableStore {
         return new Payable(rs.getInt(1), rs.getInt(2), rs.getInt(3),
                 rs.getString(4), rs.getObject(5, Integer.class), rs.getString(6),
                 rs.getString(7), Necessity.valueOf(rs.getString(8)), rs.getBigDecimal(9),
-                due, status, rs.getObject(12, OffsetDateTime.class));
+                 due, status, rs.getObject(12, OffsetDateTime.class),
+                 rs.getObject(14, Integer.class), rs.getObject(15, Integer.class),
+                 rs.getObject(16, Integer.class));
     }
 
     private static PayablePayment toPayment(ResultSet rs) throws SQLException {

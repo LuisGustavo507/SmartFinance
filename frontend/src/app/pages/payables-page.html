@@ -2,13 +2,10 @@
   <div>
     <p class="eyebrow">Compromissos</p>
     <h1>Contas a pagar</h1>
-    <p class="page-subtitle">Registre uma conta sem reduzir o saldo. O dinheiro sai apenas ao confirmar o pagamento integral.</p>
   </div>
 </header>
 
-<p class="muted">Não registre a mesma despesa também em Lançamentos ou no cartão: pagamentos aqui não criam outra despesa automaticamente.</p>
-
-@if (error()) { <p class="alert" role="alert">{{ error() }}</p> }
+@if (error() && !paymentOpen()) { <p class="alert" role="alert">{{ error() }}</p> }
 @if (notice()) { <p class="notice" role="status">{{ notice() }}</p> }
 
 <div class="payables-grid">
@@ -51,25 +48,37 @@
       <label for="payable-due">Vencimento</label>
       <app-date-field inputId="payable-due" name="due" [(ngModel)]="dueOn" required />
 
+      @if (editingId === null) {
+        <label class="series-choice" for="payable-in-series">
+          <input id="payable-in-series" type="checkbox" name="inSeries" [(ngModel)]="inSeries" />
+          Repetir mensalmente
+        </label>
+        @if (inSeries) {
+          <label for="payable-months">Quantidade de meses (1 a 120)</label>
+          <input pInputText id="payable-months" type="number" name="totalOccurrences"
+                 [(ngModel)]="totalOccurrences" min="1" max="120" step="1" required />
+          <small class="muted">Uma conta por mês, a partir do vencimento informado. Nenhuma será paga automaticamente.</small>
+        }
+      } @else if (editingSeriesFrom) {
+        <p class="muted">Esta conta e as seguintes ainda não pagas serão atualizadas. Pagas e canceladas serão preservadas; as datas seguintes usarão o novo vencimento como referência.</p>
+      }
       <div class="form-actions">
         @if (editingId !== null) {
           <p-button type="button" label="Descartar edição" severity="secondary"
                     [text]="true" [disabled]="busy()" (onClick)="resetForm()" />
         }
-        <p-button type="submit" [label]="editingId === null ? 'Cadastrar conta' : 'Salvar correção'"
-                  [loading]="busy()" [disabled]="busy() || !categoryId || !necessity || !amount || !dueOn" />
+        <p-button type="submit" [label]="editingId === null ? (inSeries ? 'Cadastrar série' : 'Cadastrar conta') : (editingSeriesFrom ? 'Salvar esta e futuras' : 'Salvar correção')"
+                  [loading]="busy()" [disabled]="busy() || !categoryId || !necessity || !amount || !dueOn ||
+                    (inSeries && (!totalOccurrences || totalOccurrences < 1 || totalOccurrences > 120))" />
       </div>
     </form>
   </p-card>
 
   <div class="payables-main">
     <p-card header="Vencimentos e atrasadas">
-      <div class="filter">
-        <label for="payables-month">Mês de vencimento</label>
+      <div class="filter" role="group" aria-label="Mês de referência">
         <app-month-navigation inputId="payables-month" [month]="month"
-                              (monthChange)="changeMonth($event)" />
-        <p-button label="Consultar" severity="secondary" [disabled]="!month || loading()"
-                  (onClick)="load()" />
+                               (monthChange)="changeMonth($event)" />
       </div>
       <p class="muted">Contas atrasadas aparecem mesmo quando venceram em outro mês.</p>
       @if (loading()) {
@@ -88,6 +97,7 @@
                 <strong>{{ payable.description || payable.categoryName }}</strong>
                 <small>{{ shortDate(payable.dueOn) }} · {{ payable.categoryName }}
                   @if (payable.entityName) { · {{ payable.entityName }} }
+                  @if (payable.seriesId) { · Série {{ payable.occurrenceNumber }}/{{ payable.totalOccurrences }} }
                 </small>
                 <small class="badge" [class.pending]="payable.status === 'PENDENTE'"
                        [class.overdue]="payable.status === 'ATRASADA'"
@@ -99,52 +109,40 @@
               </span>
               <strong class="list-amount">{{ money(payable.amount) }}</strong>
               <div class="actions">
-                <p-button label="Detalhes" severity="secondary" [text]="true"
-                          (onClick)="select(payable)" />
                 @if (payable.status === 'PENDENTE' || payable.status === 'ATRASADA') {
+                  <p-button label="Pagar" [disabled]="busy()"
+                            (onClick)="openPayment(payable)" />
                   <p-button label="Editar" severity="secondary" [text]="true" [disabled]="busy()"
-                            (onClick)="startEdit(payable)" />
+                             (onClick)="startEdit(payable)" />
+                  @if (payable.seriesId) {
+                    <p-button label="Editar esta e futuras" severity="secondary" [text]="true"
+                              [disabled]="busy()" (onClick)="startEdit(payable, true)" />
+                  }
                   <p-button label="Cancelar conta" severity="danger" [text]="true"
-                            [disabled]="busy()" (onClick)="cancel(payable)" />
+                             [disabled]="busy()" (onClick)="cancel(payable)" />
+                  @if (payable.seriesId) {
+                    <p-button label="Cancelar esta e futuras" severity="danger" [text]="true"
+                              [disabled]="busy()" (onClick)="cancelFuture(payable)" />
+                  }
                 }
+                <p-button label="Histórico" severity="secondary" [text]="true"
+                          [attr.aria-label]="'Histórico de pagamentos de ' + (payable.description || payable.categoryName)"
+                          (onClick)="select(payable)" />
               </div>
             </li>
           }
         </ul>
       }
-    </p-card>
-
-    @if (selected(); as payable) {
-      <p-card [header]="'Conta: ' + (payable.description || payable.categoryName)">
-        <p><strong>{{ money(payable.amount) }}</strong> · vencimento {{ shortDate(payable.dueOn) }}
-          · {{ payable.status === 'ATRASADA' ? 'Atrasada' :
-               payable.status === 'QUITADA' ? 'Quitada' :
-               payable.status === 'CANCELADA' ? 'Cancelada' : 'Pendente' }}</p>
-        @if (payable.status === 'PENDENTE' || payable.status === 'ATRASADA') {
-          <form (ngSubmit)="pay()" class="form">
-            <p>O pagamento deve ser integral. Escolha a conta que realmente pagou.</p>
-            <label for="payment-wallet">Conta pagadora</label>
-            <select id="payment-wallet" name="wallet" [(ngModel)]="walletId" required>
-              <option [ngValue]="null">Selecione</option>
-              @for (wallet of store.activeWallets(); track wallet.id) {
-                <option [ngValue]="wallet.id">{{ wallet.name }}</option>
-              }
-            </select>
-            <label for="payment-date">Data em que pagou</label>
-            <app-date-field inputId="payment-date" name="paidOn" [(ngModel)]="paidOn" required />
-            <div class="form-actions">
-              <p-button type="submit" label="Registrar pagamento integral"
-                        [loading]="busy()" [disabled]="busy() || !walletId || !paidOn" />
-            </div>
-          </form>
-        }
+      @if (selected(); as payable) {
+        <section class="payment-history" aria-label="Histórico de pagamentos">
         <h3>Histórico de pagamentos</h3>
+        <p class="muted">{{ payable.description || payable.categoryName }} · {{ money(payable.amount) }}</p>
         @if (paymentsLoading()) {
           <p role="status">Carregando pagamentos...</p>
         } @else if (paymentsLoadFailed()) {
           <p>Não foi possível consultar os pagamentos.</p>
           <p-button label="Tentar novamente" severity="secondary"
-                    (onClick)="select(payable)" />
+                     (onClick)="select(payable)" />
         } @else if (!payments().length) {
           <p class="muted">Ainda não há pagamentos registrados.</p>
         } @else {
@@ -172,7 +170,40 @@
             }
           </ul>
         }
-      </p-card>
-    }
+        </section>
+      }
+    </p-card>
   </div>
 </div>
+
+<app-maintenance-dialog #paymentDialog
+                        [dialogTitle]="selected()?.description || selected()?.categoryName || 'Pagar conta'"
+                        [visible]="paymentOpen()" [busy]="busy()"
+                        (closeRequested)="closePayment()">
+  @if (selected(); as payable) {
+    @if (error()) { <p class="alert" role="alert">{{ error() }}</p> }
+    <p><strong>{{ money(payable.amount) }}</strong> · vencimento {{ shortDate(payable.dueOn) }}</p>
+    <form (ngSubmit)="pay()" class="form">
+      <p>Confirme o valor integral da conta; ajuste-o se a estimativa mudou. Não é pagamento parcial.</p>
+      <label for="payment-amount">Valor integral a pagar</label>
+      <app-money-field inputId="payment-amount" name="paymentAmount"
+                       [(ngModel)]="paymentAmount" required />
+      <label for="payment-wallet">Conta pagadora</label>
+      <select id="payment-wallet" name="wallet" [(ngModel)]="walletId" required>
+        <option [ngValue]="null">Selecione</option>
+        @for (wallet of store.activeWallets(); track wallet.id) {
+          <option [ngValue]="wallet.id">{{ wallet.name }}</option>
+        }
+      </select>
+      <label for="payment-date">Data em que pagou</label>
+      <app-date-field inputId="payment-date" name="paidOn" [(ngModel)]="paidOn" required />
+      <div class="form-actions">
+        <p-button type="button" label="Voltar" severity="secondary" [text]="true"
+                  (onClick)="paymentDialog.requestClose()" />
+        <p-button type="submit" label="Registrar pagamento integral"
+                  [loading]="busy()" [disabled]="busy() || !walletId || !paidOn ||
+                    paymentAmount === null || paymentAmount <= 0" />
+      </div>
+    </form>
+  }
+</app-maintenance-dialog>

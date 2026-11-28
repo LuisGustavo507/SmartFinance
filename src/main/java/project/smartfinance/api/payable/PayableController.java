@@ -46,6 +46,34 @@ class PayableController {
                 request.description(), request.necessity(), request.amount(), request.dueOn()));
     }
 
+    @PostMapping("/series")
+    ResponseEntity<List<Payable>> createSeries(@Valid @RequestBody PayableSeriesRequest request,
+            Authentication authentication) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(payables.createSeries(
+                owner(authentication), request.categoryId(), request.entityId(),
+                request.description(), request.necessity(), request.amount(), request.dueOn(),
+                request.totalOccurrences()));
+    }
+
+    @GetMapping("/series/{seriesId}")
+    List<Payable> series(@PathVariable int seriesId, Authentication authentication) {
+        return payables.series(owner(authentication), seriesId);
+    }
+
+    @PutMapping("/series/{seriesId}/occurrences/{number}")
+    List<Payable> updateSeriesFrom(@PathVariable int seriesId, @PathVariable int number,
+            @Valid @RequestBody PayableRequest request, Authentication authentication) {
+        return payables.updateSeriesFrom(owner(authentication), seriesId, number,
+                request.categoryId(), request.entityId(), request.description(),
+                request.necessity(), request.amount(), request.dueOn());
+    }
+
+    @PostMapping("/series/{seriesId}/occurrences/{number}/cancel")
+    List<Payable> cancelSeriesFrom(@PathVariable int seriesId, @PathVariable int number,
+            Authentication authentication) {
+        return payables.cancelSeriesFrom(owner(authentication), seriesId, number);
+    }
+
     @GetMapping
     List<Payable> list(@RequestParam @DateTimeFormat(pattern = "yyyy-MM") YearMonth month,
             Authentication authentication) {
@@ -112,6 +140,14 @@ class PayableController {
             @Size(max = 255) String description, @NotNull Necessity necessity,
             @NotNull @DecimalMin("0.01") @Digits(integer = 17, fraction = 2) BigDecimal amount,
             @NotNull LocalDate dueOn) {
+    }
+
+    record PayableSeriesRequest(@NotNull @Positive Integer categoryId, @Positive Integer entityId,
+            @Size(max = 255) String description, @NotNull Necessity necessity,
+            @NotNull @DecimalMin("0.01") @Digits(integer = 17, fraction = 2) BigDecimal amount,
+            @NotNull LocalDate dueOn,
+            @NotNull @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(120)
+            Integer totalOccurrences) {
     }
 
     record PaymentRequest(@NotNull @Positive Integer walletId,

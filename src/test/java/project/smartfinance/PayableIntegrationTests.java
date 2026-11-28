@@ -164,7 +164,7 @@ class PayableIntegrationTests {
                                 walletId, due.plusDays(1))))
                 .andExpect(status().isBadRequest());
         mvc.perform(mutate(post("/api/payables/{id}/payments", id), csrf, owner)
-                        .content("{\"walletId\":%d,\"amount\":40,\"paidOn\":\"%s\"}"
+                        .content("{\"walletId\":%d,\"amount\":0,\"paidOn\":\"%s\"}"
                                 .formatted(walletId, LocalDate.now(ZoneId.of("America/Sao_Paulo")))))
                 .andExpect(status().isBadRequest());
         mvc.perform(mutate(post("/api/payables/{id}/cancel", id), csrf, owner))
@@ -176,6 +176,126 @@ class PayableIntegrationTests {
                 .andExpect(jsonPath("$.pendingExpenses").value(0));
         mvc.perform(get("/api/wallets/{id}", walletId).cookie(owner))
                 .andExpect(jsonPath("$.estimatedBalance").value(100));
+    }
+
+    @Test
+    void correctsWholeObligationWhenPayingAndKeepsCorrectionAfterReversal() throws Exception {
+        Cookie csrf = csrf();
+        register(csrf, "payable-correct-value@example.test");
+        Cookie owner = login(csrf, "payable-correct-value@example.test");
+        int wallet = wallet(csrf, owner, "Conta para valor corrigido");
+        int category = category(csrf, owner, "Serviços", "DESPESA");
+        LocalDate today = LocalDate.now(ZoneId.of("America/Sao_Paulo"));
+        int id = id(mvc.perform(mutate(post("/api/payables"), csrf, owner)
+                .content(payable(category, null, today, "80.00")))
+                .andExpect(status().isCreated()).andReturn());
+        int paymentId = id(mvc.perform(mutate(post("/api/payables/{id}/payments", id), csrf, owner)
+                .content("{\"walletId\":%d,\"amount\":60.00,\"paidOn\":\"%s\"}"
+                        .formatted(wallet, today)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.amount").value(60)).andReturn());
+        mvc.perform(get("/api/payables/{id}", id).cookie(owner))
+                .andExpect(jsonPath("$.amount").value(60))
+                .andExpect(jsonPath("$.status").value("QUITADA"));
+        mvc.perform(get("/api/wallets/{id}", wallet).cookie(owner))
+                .andExpect(jsonPath("$.estimatedBalance").value(40));
+        mvc.perform(get("/api/monthly-summary").param("month", today.toString().substring(0, 7))
+                .cookie(owner))
+                .andExpect(jsonPath("$.realizedExpenses").value(60))
+                .andExpect(jsonPath("$.pendingExpenses").value(0));
+        mvc.perform(mutate(post("/api/payables/{id}/payments/{paymentId}/reverse", id, paymentId),
+                csrf, owner).content("{\"reason\":\"Registro duplicado\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/payables/{id}", id).cookie(owner))
+                .andExpect(jsonPath("$.amount").value(60))
+                .andExpect(jsonPath("$.status").value("PENDENTE"));
+        mvc.perform(get("/api/monthly-summary").param("month", today.toString().substring(0, 7))
+                .cookie(owner))
+                .andExpect(jsonPath("$.pendingExpenses").value(60))
+                .andExpect(jsonPath("$.realizedExpenses").value(0));
+        mvc.perform(get("/api/wallets/{id}", wallet).cookie(owner))
+                .andExpect(jsonPath("$.estimatedBalance").value(100));
+    }
+
+    @Test
+    void monthlySeriesPreservesPaidAndCancelledOccurrencesDuringFutureChanges() throws Exception {
+        Cookie csrf = csrf();
+        register(csrf, "payable-series@example.test");
+        register(csrf, "payable-series-other@example.test");
+        Cookie owner = login(csrf, "payable-series@example.test");
+        Cookie other = login(csrf, "payable-series-other@example.test");
+        int wallet = wallet(csrf, owner, "Conta série");
+        int category = category(csrf, owner, "Moradia", "DESPESA");
+        String body = payable(category, null, LocalDate.of(2026, 1, 31), "20.00")
+                .replace("}", ",\"totalOccurrences\":4}");
+        MvcResult created = mvc.perform(mutate(post("/api/payables/series"), csrf, owner)
+                        .content(body))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.length()").value(4))
+                .andExpect(jsonPath("$[0].dueOn").value("2026-01-31"))
+                .andExpect(jsonPath("$[1].dueOn").value("2026-02-28"))
+                .andExpect(jsonPath("$[2].dueOn").value("2026-03-31"))
+                .andExpect(jsonPath("$[2].occurrenceNumber").value(3))
+                .andExpect(jsonPath("$[3].dueOn").value("2026-04-30"))
+                .andReturn();
+        String json = created.getResponse().getContentAsString();
+        int seriesId = com.jayway.jsonpath.JsonPath.read(json, "$[0].seriesId");
+        int firstId = com.jayway.jsonpath.JsonPath.read(json, "$[0].id");
+        int secondId = com.jayway.jsonpath.JsonPath.read(json, "$[1].id");
+        mvc.perform(get("/api/payables/series/{id}", seriesId).cookie(other))
+                .andExpect(status().isNotFound());
+        mvc.perform(mutate(put("/api/payables/series/{id}/occurrences/2", seriesId),
+                        csrf, other).content(payable(category, null, LocalDate.of(2026, 2, 10), "30")))
+                .andExpect(status().isNotFound());
+        mvc.perform(mutate(post("/api/payables/{id}/payments", firstId), csrf, owner)
+                .content("{\"walletId\":%d,\"paidOn\":\"%s\"}".formatted(wallet,
+                        LocalDate.now(ZoneId.of("America/Sao_Paulo")))))
+                .andExpect(status().isCreated());
+        mvc.perform(mutate(put("/api/payables/series/{id}/occurrences/2", seriesId),
+                        csrf, owner)
+                        .content(payable(category, null, LocalDate.of(2026, 2, 10), "30.00")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(3))
+                .andExpect(jsonPath("$[0].dueOn").value("2026-02-10"))
+                .andExpect(jsonPath("$[1].dueOn").value("2026-03-10"))
+                .andExpect(jsonPath("$[2].dueOn").value("2026-04-10"));
+        mvc.perform(get("/api/payables/series/{id}", seriesId).cookie(owner))
+                .andExpect(jsonPath("$[0].status").value("QUITADA"))
+                .andExpect(jsonPath("$[0].amount").value(20))
+                .andExpect(jsonPath("$[1].amount").value(30));
+        mvc.perform(mutate(put("/api/payables/series/{id}/occurrences/1", seriesId),
+                        csrf, owner).content(payable(category, null, LocalDate.of(2026, 2, 10), "40")))
+                .andExpect(status().isConflict());
+        mvc.perform(mutate(post("/api/payables/{id}/cancel", secondId), csrf, owner))
+                .andExpect(status().isNoContent());
+        mvc.perform(mutate(put("/api/payables/series/{id}/occurrences/3", seriesId),
+                        csrf, owner)
+                        .content(payable(category, null, LocalDate.of(2026, 3, 15), "35.00")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].dueOn").value("2026-03-15"))
+                .andExpect(jsonPath("$[1].dueOn").value("2026-04-15"));
+        mvc.perform(get("/api/payables/series/{id}", seriesId).cookie(owner))
+                .andExpect(jsonPath("$[1].status").value("CANCELADA"))
+                .andExpect(jsonPath("$[1].dueOn").value("2026-02-10"))
+                .andExpect(jsonPath("$[2].amount").value(35));
+        mvc.perform(mutate(post("/api/payables/series/{id}/occurrences/2/cancel", seriesId),
+                        csrf, owner)).andExpect(status().isConflict());
+        mvc.perform(mutate(post("/api/payables/series/{id}/occurrences/1/cancel", seriesId),
+                        csrf, owner)).andExpect(status().isConflict());
+        mvc.perform(mutate(post("/api/payables/series/{id}/occurrences/3/cancel", seriesId),
+                        csrf, owner)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].status").value("QUITADA"))
+                .andExpect(jsonPath("$[1].status").value("CANCELADA"))
+                .andExpect(jsonPath("$[2].status").value("CANCELADA"))
+                .andExpect(jsonPath("$[3].status").value("CANCELADA"));
+        mvc.perform(get("/api/monthly-summary").param("month", "2026-03").cookie(owner))
+                .andExpect(jsonPath("$.pendingExpenses").value(0));
+        mvc.perform(get("/api/wallets/{id}", wallet).cookie(owner))
+                .andExpect(jsonPath("$.estimatedBalance").value(80));
+        mvc.perform(mutate(post("/api/payables/series"), csrf, owner)
+                .content(body.replace("\"totalOccurrences\":4", "\"totalOccurrences\":121")))
+                .andExpect(status().isBadRequest());
     }
 
     @Test

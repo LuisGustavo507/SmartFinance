@@ -45,12 +45,16 @@ mais amplo; este README descreve o que o código faz e como executá-lo.
 | `PUT /api/entries/{id}/entity` | `{ "entityId": 5 }` ou `{ "entityId": null }` → corrige **somente** a entidade do lançamento, inclusive já efetivado, enquanto seu mês estiver aberto; encerrado → `409`; alheio/inexistente → `404` |
 | `GET /api/entries?month=YYYY-MM[&entityId=ID]` | Realizados e previstos do usuário no mês de referência; exclui cancelados |
 | `POST /api/payables` | `{ "categoryId", "entityId"?, "description"?, "necessity", "amount", "dueOn" }` → `201`; obrigação sem conta pagadora e sem débito no saldo |
+| `POST /api/payables/series` | Dados de obrigação mais `totalOccurrences` (1 a 120) → `201` com todas as ocorrências; datas mensais e criação atômica |
+| `GET /api/payables/series/{seriesId}` | Série completa do usuário, inclusive quitadas e canceladas; alheia/inexistente → `404` |
+| `PUT /api/payables/series/{seriesId}/occurrences/{number}` | Dados de obrigação → atualiza esta e as futuras pendentes/atrasadas; pagas/canceladas preservadas; base não editável → `409` |
+| `POST /api/payables/series/{seriesId}/occurrences/{number}/cancel` | Cancela esta e as futuras ainda pendentes/atrasadas; pagas/canceladas preservadas; base não editável → `409` |
 | `GET /api/payables?month=YYYY-MM` | Contas do mês do vencimento e todas as atrasadas ainda não quitadas; inclui canceladas do mês para consulta histórica |
 | `GET /api/payables/{id}` | Conta própria; `404` para alheia/inexistente |
 | `PUT /api/payables/{id}` | Corrige obrigação sem pagamento válido; `409` após quitação/cancelamento |
 | `POST /api/payables/{id}/cancel` | Cancela obrigação sem pagamento válido → `204`; não altera saldo; histórico preservado |
 | `GET /api/payables/{id}/payments` | Histórico de pagamentos próprios, inclusive os estornados |
-| `POST /api/payables/{id}/payments` | `{ "walletId", "paidOn", "amount"? }` → `201`; pagamento único e integral, data efetiva não futura; se informado, `amount` deve igualar o principal; segunda quitação → `409` |
+| `POST /api/payables/{id}/payments` | `{ "walletId", "paidOn", "amount"? }` → `201`; pagamento único e integral, data efetiva não futura; `amount` opcional corrige o valor integral da obrigação na mesma transação; segunda quitação → `409` |
 | `POST /api/payables/{id}/payments/{paymentId}/reverse` | `{ "reason" }` → `200` com pagamento estornado e histórico; repetição → `409`; restaura pendência e saldo estimado |
 | `GET /api/monthly-summary?month=YYYY-MM` | Totais realizados, previstos, `pendingExpenses` (contas a pagar não quitadas) e resultado projetado do mês, com grupos por necessidade e por categoria |
 | `GET /api/monthly-summary?month=YYYY-MM&entityId=ID` | Mesmos totais **da entidade** (lançamentos, parcelas de cartão e contas a pagar); créditos não são distribuídos |
@@ -170,6 +174,11 @@ o pagamento integral registra saída de caixa; a conta usada e a data efetiva
 (`paidOn`, dia no fuso de negócio, não futura e não anterior ao saldo inicial)
 são informadas no momento da quitação. Não são aceitos pagamentos parciais nem
 segundo pagamento válido. Saldo insuficiente não impede o registro do fato.
+No pagamento, o valor integral pode ser confirmado como cadastrado ou corrigido
+para outro valor positivo. Nesse caso, obrigação e pagamento passam a ter o
+mesmo valor na mesma transação; não se trata de pagamento parcial. Após estorno,
+o valor corrigido permanece na obrigação pendente e pode ser alterado novamente
+antes ou durante uma nova quitação. O histórico mantém o valor efetivamente pago.
 
 Uma conta não quitada aparece em `pendingExpenses` no mês do vencimento,
 inclusive depois do prazo; quando quitada, **migra inteira** para
@@ -192,6 +201,25 @@ válido, não se pode editar ou cancelar. O cadastro de obrigação e o registro
 de despesa comum/cartão são fluxos independentes: pagar a obrigação nunca
 gera outro lançamento, mas dois cadastros manuais parecidos não são
 deduplicados automaticamente.
+
+Na tela, a escolha do mês atualiza a lista sem botão de consulta; a ação
+**Pagar** abre um diálogo e o histórico da conta selecionada aparece no próprio
+card de vencimentos. Contas já quitadas ou canceladas continuam com acesso ao
+histórico, sem ação de pagamento.
+
+Uma série de contas a pagar contém de **1 a 120** obrigações mensais, criadas
+numa única transação. O primeiro vencimento pode ser passado, presente ou
+futuro. Cada mês usa o dia da primeira data, ajustado para o último dia quando
+necessário, sem deslocamento cumulativo (31/jan → 28 ou 29/fev → 31/mar).
+Nenhuma ocorrência é paga automaticamente; cada uma aparece no mês do seu
+vencimento ou entre as atrasadas, e só reduz o saldo quando é paga. A série
+mantém identificador, número e total de ocorrências. Pode-se consultar a série
+completa, editar ou cancelar só uma ocorrência, ou editar/cancelar **esta e as
+futuras ainda pendentes ou atrasadas**. Ocorrências pagas e canceladas são
+preservadas, não reativadas; se a ocorrência escolhida já foi paga ou cancelada,
+a operação em série é rejeitada. Na edição de "esta e futuras", a nova data
+ancora o mês e o dia das seguintes, também ajustadas em fins de mês. Alteração
+ou cancelamento em série ocorre numa única transação.
 
 Uma série mensal finita é criada em uma única transação com **1 a 120**
 ocorrências, todas `PREVISTO` inicialmente. A primeira data deve ser futura
@@ -466,8 +494,8 @@ instância; não há coordenação entre réplicas.
     e V13 (catálogo global de instituições com a entrada `OUTRA` e
     instituições pré-cadastradas), V14 (descrições opcionais em lançamentos e
      compras), V15 (convites do beta fechado, com consumo único por email),
-     V16 (contas a pagar) e V17 (cancelamento de lançamentos efetivados sem
-     apagar as datas originais).
+      V16 (contas a pagar), V17 (cancelamento de lançamentos efetivados sem
+      apagar as datas originais) e V18 (séries de contas a pagar).
 - `src/main/java/project/smartfinance/infrastructure/persistence/generated/`:
   classes JPA **geradas a partir do schema migrado**, nunca editar à mão.
   Hibernate apenas valida o schema (`ddl-auto=validate`).
