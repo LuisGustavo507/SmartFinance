@@ -57,3 +57,52 @@ pagar”, regras de faturas e “Resumo mensal”); `PLANO_V1.md`, §§4, 5 e 7.
 - A especificação já define os doze meses, zeros e omissão de categorias sem
   movimento. A solução visual exata para telas estreitas pode ser avaliada
   durante a implementação, sem alterar o contrato financeiro.
+
+## Próxima adaptação de layout — planejamento, não implementada
+
+**Objetivo:** aproveitar melhor a largura entre menu e borda da janela e a
+altura acima da tabela, manter as seções identificáveis ao rolar lateralmente
+e apresentar receitas, despesas e resultados em uma área limitada pela altura
+disponível. Não alterar a API, os dados, nem as regras de soma.
+
+**Confirmações do usuário:**
+
+- Retirar a frase “Receitas e despesas por categoria, mês a mês.” e a dica
+  “Deslize a tabela para ver os demais meses.”; compactar os espaços entre
+  título, controle do ano e tabela.
+- Priorizar a janela desktop: a tabela usa toda a largura disponível na página,
+  sem rolagem lateral quando os doze meses couberem de modo legível. Em
+  resoluções menores, a rolagem horizontal continua permitida; mobile precisa
+  permanecer consultável, sem obrigação de apresentação fluida.
+- Os rótulos “Receitas” e “Despesas” devem permanecer visíveis na primeira
+  coluna ao rolar horizontalmente.
+- Registros de despesas têm rolagem vertical própria; “Total de despesas” e
+  “Resultado” permanecem à vista no quadro da tabela. **Receitas também terão
+  rolagem vertical própria se houver muitas categorias**, para preservar espaço
+  para despesas e para os dois totais finais.
+
+**Fatia proposta, a executar somente após autorização:**
+
+1. Aplicar ajuste de largura e padding somente a `/relacao-anual`, sem
+   modificar o espaçamento das demais páginas. Abolir a largura mínima fixa
+   de 1530 px em favor de colunas que se acomodem na largura disponível, com
+   largura mínima legível e overflow horizontal quando necessário.
+2. Reorganizar a tabela em regiões de receitas, despesas e totais com largura
+   de colunas e posição horizontal sincronizadas. Fixar a célula identificadora
+   de cada seção junto à primeira coluna, sem ocultar rótulos, meses ou valores.
+3. Definir um limite de altura baseado no viewport para o quadro; distribuir o
+   espaço das listas de receitas e despesas, mantendo “Total de despesas” e
+   “Resultado” fora das áreas roláveis. Recomenda-se manter também “Total de
+   receitas” fora da lista rolável de receitas, para o subtotal não desaparecer
+   ao percorrê-la; isso é proposta de apresentação, não decisão adicional
+   confirmada. Testar a associação semântica de
+   categoria × mês e a navegação por teclado ao dividir a apresentação.
+4. Validar visualmente com poucos e muitos registros nas duas seções, incluindo
+   rolagem horizontal até dezembro, vertical em cada seção, redimensionamento,
+   janela baixa, ano vazio, carregamento e erro. Rodar testes de interface e
+   build; não há mudança prevista no backend nem em migrations.
+
+**Pendência adiável:** calibrar alturas mínimas para janelas excepcionalmente
+baixas na validação visual. Se não houver espaço físico para todas as regiões
+e totais, permitir rolagem da página sem recortar conteúdo; não impor um valor
+fixo de pixels antes de observar as resoluções reais.
