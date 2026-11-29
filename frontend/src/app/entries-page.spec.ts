@@ -24,6 +24,28 @@ describe('EntriesPage', () => {
     }).compileComponents();
   });
 
+  it('places the compact month picker beside the list heading and changes the selected month', () => {
+    const fixture = TestBed.createComponent(EntriesPage);
+    const store = TestBed.inject(FinanceStore);
+    store.selectedMonth = '2026-11';
+    const loadEntries = vi.spyOn(store, 'loadEntries').mockResolvedValue();
+    fixture.detectChanges();
+
+    const page = fixture.nativeElement as HTMLElement;
+    const heading = page.querySelector('.entries-heading') as HTMLElement;
+    const filter = heading.querySelector('.entries-month-filter') as HTMLElement;
+    expect(heading.textContent).toContain('Lançamentos do mês');
+    expect(heading.textContent).not.toContain('novembro de 2026');
+    expect(heading.textContent).not.toContain('Mês de referência');
+    expect(filter.getAttribute('aria-label')).toBe('Mês de referência');
+    expect(filter.querySelector('.month-navigation.compact')).not.toBeNull();
+    expect(filter.querySelector('#entry-month')).not.toBeNull();
+
+    (filter.querySelector('button[aria-label^="Mês seguinte"]') as HTMLButtonElement).click();
+    expect(store.selectedMonth).toBe('2026-12');
+    expect(loadEntries).toHaveBeenCalled();
+  });
+
   it('keeps the list compact and offers actions in details only for an open month', async () => {
     const fixture = TestBed.createComponent(EntriesPage);
     const store = TestBed.inject(FinanceStore);

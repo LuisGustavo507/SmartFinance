@@ -1,4 +1,6 @@
 .series-card { margin-bottom: 1.25rem; border-left: 4px solid var(--sf-blue); }
+.entries-heading { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.5rem; }
+.entries-month-filter { width: min(100%, 17rem); min-width: 0; }
 .inline-feedback { margin: .5rem 0 0; }
 .field-error { color: var(--sf-danger); font-weight: 600; }
 .entry-list-item { display: block !important; padding: 0 !important; }

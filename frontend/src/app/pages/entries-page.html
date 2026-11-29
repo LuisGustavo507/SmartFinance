@@ -205,15 +205,16 @@
   </p-card>
 
   <div class="stack">
-    <div class="filters">
-      <div>
-        <label for="entry-month">Mês de referência</label>
-        <app-month-navigation inputId="entry-month" [month]="store.selectedMonth"
-                              (monthChange)="changeMonth($event)" />
-      </div>
-    </div>
-
-    <p-card id="entry-list" header="Lançamentos do mês">
+    <p-card id="entry-list">
+      <ng-template #title>
+        <div class="entries-heading">
+          <span>Lançamentos do mês</span>
+          <div class="entries-month-filter" role="group" aria-label="Mês de referência">
+            <app-month-navigation inputId="entry-month" [month]="store.selectedMonth"
+                                  [showLabel]="false" (monthChange)="changeMonth($event)" />
+          </div>
+        </div>
+      </ng-template>
       @if (entryActionNotice) { <p class="notice" role="status">{{ entryActionNotice }}</p> }
       @if (store.entriesLoading()) {
         <p role="status">Carregando lançamentos de {{ monthLabel(store.selectedMonth) }}...</p>
