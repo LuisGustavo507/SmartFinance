@@ -1,0 +1,44 @@
+:host { display: block; min-width: 0; }
+.annual-navigation {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.2rem;
+  margin: 1.2rem 0;
+}
+.annual-navigation strong { font-size: 1.4rem; font-variant-numeric: tabular-nums; }
+.annual-message {
+  padding: 1.5rem;
+  border: 1px solid var(--sf-border);
+  border-radius: var(--sf-radius);
+  background: var(--sf-white);
+}
+.annual-hint, .annual-note { color: var(--sf-muted); font-size: .88rem; }
+.annual-hint { margin: .5rem 0; }
+.annual-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--sf-border);
+  border-radius: var(--sf-radius);
+  background: var(--sf-white);
+}
+.annual-scroll:focus-visible { outline: 3px solid var(--sf-link); outline-offset: 2px; }
+table { border-collapse: separate; border-spacing: 0; min-width: 1530px; width: 100%; }
+caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+th, td { padding: .75rem .65rem; border-bottom: 1px solid var(--sf-border-soft); }
+thead th { text-transform: capitalize; background: var(--sf-sky); font-size: .82rem; }
+thead th:first-child, tbody tr:not(.section-heading) th {
+  position: sticky; left: 0; z-index: 1; min-width: 155px; max-width: 210px;
+  background: var(--sf-white); text-align: left;
+}
+thead th:first-child { z-index: 2; background: var(--sf-sky); }
+tbody tr:not(.section-heading) th { font-weight: 500; overflow-wrap: anywhere; }
+td { text-align: right; min-width: 110px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.section-heading th { text-align: left; padding: .8rem .65rem; color: var(--sf-white); }
+.income-heading th { background: #207447; }
+.expense-heading th { background: #A93640; }
+.subtotal th, .subtotal td { font-weight: 700; }
+.income-subtotal th, .income-subtotal td { background: #E3F3E9 !important; }
+.expense-subtotal th, .expense-subtotal td { background: #FFF0E1 !important; }
+.result th, .result td { background: #DDEBF9 !important; border-bottom: 0; }
+.annual-note { margin-top: 1rem; }

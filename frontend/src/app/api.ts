@@ -95,31 +95,19 @@ export interface CategoryTotal {
   pendingExpenses?: number;
 }
 
-export interface EntityPeriodTotal {
-  entityId: number | null;
-  entityName: string;
-  realizedIncome: number;
-  realizedExpenses: number;
-  plannedIncome: number;
-  plannedExpenses: number;
-  pendingExpenses?: number;
+export interface AnnualCategoryRow {
+  categoryId: number;
+  categoryName: string;
+  kind: CategoryKind;
+  months: number[];
 }
 
-export interface EntityPeriodReport {
-  from: string;
-  to: string;
-  entities: EntityPeriodTotal[];
-}
-
-export interface MonthlyPoint {
-  month: string;
-  realizedIncome: number;
-  realizedExpenses: number;
-  plannedIncome: number;
-  plannedExpenses: number;
-  pendingExpenses?: number;
-  realizedResult: number;
-  projectedResult: number;
+export interface AnnualOverview {
+  year: number;
+  categories: AnnualCategoryRow[];
+  incomeTotals: number[];
+  expenseTotals: number[];
+  results: number[];
 }
 
 export interface NecessityTotal {
@@ -472,14 +460,8 @@ export class Api {
     });
   }
 
-  entityPeriodReport(from: string, to: string): Observable<EntityPeriodReport> {
-    return this.http.get<EntityPeriodReport>('/api/reports/entity-period', {
-      params: { from, to }
-    });
-  }
-
-  monthlyReport(from: string, to: string): Observable<MonthlyPoint[]> {
-    return this.http.get<MonthlyPoint[]>('/api/reports/monthly', { params: { from, to } });
+  annualOverview(year: number): Observable<AnnualOverview> {
+    return this.http.get<AnnualOverview>('/api/annual-overview', { params: { year } });
   }
 
   transfers(month: string): Observable<Transfer[]> {

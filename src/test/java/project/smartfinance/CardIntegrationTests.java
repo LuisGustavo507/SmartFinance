@@ -218,6 +218,16 @@ class CardIntegrationTests {
                         .cookie(owner))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.plannedExpenses").value(33.33));
+        mvc.perform(get("/api/annual-overview")
+                        .param("year", String.valueOf(referenceMonth.getYear())).cookie(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.categories[0].categoryName").value("Mercado"))
+                .andExpect(jsonPath("$.expenseTotals[%d]".formatted(referenceMonth.getMonthValue() - 1))
+                        .value(33.34));
+        mvc.perform(get("/api/annual-overview")
+                        .param("year", String.valueOf(nextMonth.getYear())).cookie(owner))
+                .andExpect(jsonPath("$.expenseTotals[%d]".formatted(nextMonth.getMonthValue() - 1))
+                        .value(33.33));
 
         mvc.perform(get("/api/wallets/{id}", walletId).cookie(owner))
                 .andExpect(status().isOk())

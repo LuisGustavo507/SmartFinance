@@ -86,7 +86,7 @@ class EntryIntegrationTests {
     }
 
     @Test
-    void reportsTheMonthlySeriesFillingEmptyMonths() throws Exception {
+    void showsAnnualCategoriesWithZeroMonthsAndResults() throws Exception {
         Cookie csrf = csrf();
         register(csrf, "entry-monthly-report@example.test");
         Cookie owner = login(csrf, "entry-monthly-report@example.test");
@@ -113,89 +113,40 @@ class EntryIntegrationTests {
                                 """.formatted(wallet, income)))
                 .andExpect(status().isCreated());
 
+        mvc.perform(get("/api/annual-overview").param("year", "2026").cookie(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.year").value(2026))
+                .andExpect(jsonPath("$.categories.length()").value(2))
+                .andExpect(jsonPath("$.categories[0].categoryName").value("Renda série"))
+                .andExpect(jsonPath("$.categories[0].months.length()").value(12))
+                .andExpect(jsonPath("$.categories[0].months[2]").value(200))
+                .andExpect(jsonPath("$.categories[1].months[0]").value(30))
+                .andExpect(jsonPath("$.categories[1].months[1]").value(0))
+                .andExpect(jsonPath("$.categories[1].months[2]").value(70))
+                .andExpect(jsonPath("$.incomeTotals[2]").value(200))
+                .andExpect(jsonPath("$.expenseTotals[2]").value(70))
+                .andExpect(jsonPath("$.results[0]").value(-30))
+                .andExpect(jsonPath("$.results[1]").value(0))
+                .andExpect(jsonPath("$.results[2]").value(130));
+        mvc.perform(get("/api/annual-overview").param("year", "2025").cookie(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.categories.length()").value(0))
+                .andExpect(jsonPath("$.results.length()").value(12))
+                .andExpect(jsonPath("$.results[0]").value(0));
+        register(csrf, "entry-annual-other@example.test");
+        Cookie anotherUser = login(csrf, "entry-annual-other@example.test");
+        mvc.perform(get("/api/annual-overview").param("year", "2026").cookie(anotherUser))
+                .andExpect(jsonPath("$.categories.length()").value(0));
+        mvc.perform(get("/api/annual-overview").param("year", "10000").cookie(owner))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/annual-overview").param("year", "2026"))
+                .andExpect(status().isUnauthorized());
         mvc.perform(get("/api/reports/monthly").param("from", "2026-01")
                         .param("to", "2026-03").cookie(owner))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(3))
-                .andExpect(jsonPath("$[0].month").value("2026-01-01"))
-                .andExpect(jsonPath("$[0].realizedExpenses").value(30.00))
-                .andExpect(jsonPath("$[0].realizedIncome").value(0))
-                .andExpect(jsonPath("$[0].realizedResult").value(-30.00))
-                .andExpect(jsonPath("$[1].month").value("2026-02-01"))
-                .andExpect(jsonPath("$[1].realizedExpenses").value(0))
-                .andExpect(jsonPath("$[1].realizedResult").value(0))
-                .andExpect(jsonPath("$[2].month").value("2026-03-01"))
-                .andExpect(jsonPath("$[2].realizedExpenses").value(70.00))
-                .andExpect(jsonPath("$[2].realizedIncome").value(200.00))
-                .andExpect(jsonPath("$[2].realizedResult").value(130.00))
-                .andExpect(jsonPath("$[2].projectedResult").value(130.00));
-        mvc.perform(get("/api/reports/monthly").param("from", "2026-03")
-                        .param("to", "2026-01").cookie(owner))
-                .andExpect(status().isBadRequest());
-    }
-
-    @Test
-    void reportsEntitiesOverAPeriodSeparatingIncomeAndExpenses() throws Exception {
-        Cookie csrf = csrf();
-        register(csrf, "entry-entity-period@example.test");
-        Cookie owner = login(csrf, "entry-entity-period@example.test");
-        int wallet = wallet(csrf, owner, "Carteira período");
-        int expense = category(csrf, owner, "Compras período", "DESPESA");
-        int income = category(csrf, owner, "Renda período", "RECEITA");
-        int entity = id(mvc.perform(post("/api/entities").cookie(csrf, owner)
-                        .header("X-XSRF-TOKEN", csrf.getValue())
-                        .contentType("application/json").content("{\"name\":\"Distribuidora\"}"))
-                .andExpect(status().isCreated()).andReturn());
-        mvc.perform(post("/api/entries").cookie(csrf, owner)
-                        .header("X-XSRF-TOKEN", csrf.getValue())
-                        .contentType("application/json")
-                        .content("""
-                                {"walletId":%d,"categoryId":%d,"description":"Janeiro da distribuidora",
-                                 "amount":40,"occurredOn":"2026-01-10","entityId":%d,
-                                 "necessity":"NEUTRA"}
-                                """.formatted(wallet, expense, entity)))
-                .andExpect(status().isCreated());
-        mvc.perform(post("/api/entries").cookie(csrf, owner)
-                        .header("X-XSRF-TOKEN", csrf.getValue())
-                        .contentType("application/json")
-                        .content("""
-                                {"walletId":%d,"categoryId":%d,"description":"Fevereiro da distribuidora",
-                                 "amount":70,"occurredOn":"2026-02-10","entityId":%d,
-                                 "necessity":"NEUTRA"}
-                                """.formatted(wallet, expense, entity)))
-                .andExpect(status().isCreated());
-        mvc.perform(post("/api/entries").cookie(csrf, owner)
-                        .header("X-XSRF-TOKEN", csrf.getValue())
-                        .contentType("application/json")
-                        .content("""
-                                {"walletId":%d,"categoryId":%d,"description":"Receita da distribuidora",
-                                 "amount":200,"occurredOn":"2026-02-15","entityId":%d}
-                                """.formatted(wallet, income, entity)))
-                .andExpect(status().isCreated());
-        mvc.perform(entry(csrf, owner, wallet, expense, "Sem entidade no período", "5.00",
-                        "2026-03-02", "NEUTRA"))
-                .andExpect(status().isCreated());
-
-        mvc.perform(get("/api/reports/entity-period").param("from", "2026-01")
-                        .param("to", "2026-02").cookie(owner))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.from").value("2026-01-01"))
-                .andExpect(jsonPath("$.to").value("2026-02-28"))
-                .andExpect(jsonPath("$.entities.length()").value(1))
-                .andExpect(jsonPath("$.entities[0].entityName").value("Distribuidora"))
-                .andExpect(jsonPath("$.entities[0].realizedExpenses").value(110.00))
-                .andExpect(jsonPath("$.entities[0].realizedIncome").value(200.00))
-                .andExpect(jsonPath("$.entities[0].plannedExpenses").value(0));
+                .andExpect(status().isNotFound());
         mvc.perform(get("/api/reports/entity-period").param("from", "2026-01")
                         .param("to", "2026-03").cookie(owner))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.entities.length()").value(2))
-                .andExpect(jsonPath("$.entities[0].entityName").value("Distribuidora"))
-                .andExpect(jsonPath("$.entities[1].entityName").value("Sem entidade"))
-                .andExpect(jsonPath("$.entities[1].realizedExpenses").value(5.00));
-        mvc.perform(get("/api/reports/entity-period").param("from", "2026-03")
-                        .param("to", "2026-01").cookie(owner))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isNotFound());
     }
 
     @Test
@@ -249,6 +200,19 @@ class EntryIntegrationTests {
                 .andExpect(jsonPath("$.categoryTotals[0].categoryName").value("Mercado"))
                 .andExpect(jsonPath("$.categoryTotals[0].plannedExpenses").value(30.00))
                 .andExpect(jsonPath("$.categoryTotals[0].realizedExpenses").value(0));
+        mvc.perform(patch("/api/categories/{id}/status", mercado).cookie(csrf, owner)
+                        .header("X-XSRF-TOKEN", csrf.getValue())
+                        .contentType("application/json").content("{\"active\":false}"))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/annual-overview").param("year", "2026").cookie(owner))
+                .andExpect(jsonPath("$.categories.length()").value(3))
+                .andExpect(jsonPath("$.expenseTotals[0]").value(85))
+                .andExpect(jsonPath("$.results[0]").value(15));
+        mvc.perform(get("/api/annual-overview").param("year", "2099").cookie(owner))
+                .andExpect(jsonPath("$.categories.length()").value(1))
+                .andExpect(jsonPath("$.categories[0].categoryName").value("Mercado"))
+                .andExpect(jsonPath("$.categories[0].months[0]").value(30))
+                .andExpect(jsonPath("$.results[0]").value(-30));
     }
 
     @Test

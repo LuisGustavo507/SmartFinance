@@ -58,8 +58,7 @@ mais amplo; este README descreve o que o código faz e como executá-lo.
 | `POST /api/payables/{id}/payments/{paymentId}/reverse` | `{ "reason" }` → `200` com pagamento estornado e histórico; repetição → `409`; restaura pendência e saldo estimado |
 | `GET /api/monthly-summary?month=YYYY-MM` | Totais realizados, previstos, `pendingExpenses` (contas a pagar não quitadas) e resultado projetado do mês, com grupos por necessidade e por categoria |
 | `GET /api/monthly-summary?month=YYYY-MM&entityId=ID` | Mesmos totais **da entidade** (lançamentos, parcelas de cartão e contas a pagar); créditos não são distribuídos |
-| `GET /api/reports/entity-period?from=YYYY-MM&to=YYYY-MM` | Receitas e despesas realizadas, previstas e pendentes por entidade no período, com grupo “Sem entidade”; `from` depois de `to` → `400` |
-| `GET /api/reports/monthly?from=YYYY-MM&to=YYYY-MM` | Série mensal do período (receitas/despesas realizadas e previstas, obrigações pendentes, resultado realizado e projetado); meses sem movimento vêm com zeros |
+| `GET /api/annual-overview?year=YYYY` | Categorias usadas no ano com 12 valores consolidados, totais mensais de receitas e despesas e resultado projetado; ano inválido → `400`. Substitui os endpoints antigos `/api/reports/*` |
 | `POST /api/transfers` | `{ "sourceWalletId", "destinationWalletId", "amount", "description", "transferredAt" }` → `201` |
 | `GET /api/transfers?month=YYYY-MM` | Transferências do usuário no mês do instante ocorrido em UTC |
 | `POST /api/cards` | `{ "name", "institutionName", "closingDay", "dueDay", "creditLimit"?, "defaultPaymentWalletId"? }` → `201` com o cartão |
@@ -188,7 +187,7 @@ usada para pagar. Um pagamento tardio pode, assim, alterar o resumo histórico
 do mês do vencimento, mas não o mês de pagamento como despesa adicional.
 Faturas fechadas não pagas continuam em `realizedExpenses` conforme a regra
 anterior: o nome desse indicador não significa exclusivamente dinheiro pago.
-Resumo e relatórios por categoria, necessidade e entidade incluem a pendência
+Resumo por categoria e necessidade e a Relação Anual incluem a pendência
 em campo separado. A listagem por mês também expõe atrasadas de meses
 anteriores para que não desapareçam ao trocar o filtro.
 
@@ -418,6 +417,16 @@ de fatura nem outras fontes futuras. A
 filtragem é por mês de referência e proprietário, não pelo mês em que o
 registro foi feito.
 
+A **Relação Anual** (`/api/annual-overview?year=YYYY`) agrega os mesmos
+movimentos por categoria em janeiro–dezembro: valores realizados + previstos
++ contas a pagar pendentes. Categorias sem uso no ano não aparecem; meses sem
+uso na categoria vêm com zero. `incomeTotals`, `expenseTotals` e `results`
+possuem sempre 12 posições; resultado é receitas menos despesas, igual ao
+`projectedResult` do resumo mensal sem filtro de entidade. Parcelas entram
+no mês da fatura e contas a pagar no vencimento; pagamento não gera segunda
+despesa. Estornos de parcelas fechadas continuam como despesa bruta na
+categoria; créditos não são rateados nem abatidos. Não inclui transferências.
+
 O cadastro normaliza o email para minúsculas; duplicidade responde `409`.
 No beta fechado (`smartfinance.registration.invite-required=true`), apenas
 emails presentes em `convite_beta` podem criar conta; fora da lista a resposta
@@ -580,6 +589,7 @@ O app é mobile-first e usa rotas com carregamento sob demanda:
 | `/transferencias` | Transferência entre carteiras e listagem do mês UTC |
 | `/categorias` | Cadastro e listagem de categorias |
 | `/entidades` | Cadastro, renomeação, ativação e exclusão de contrapartes |
+| `/relacao-anual` | Tabela anual por categoria, receitas, despesas e resultado; troca de ano |
 
 Um guard aguarda a restauração da sessão antes de ativar a rota; sem sessão,
 rotas internas redirecionam para `/login`. No desktop o menu fica fixo à
@@ -696,16 +706,18 @@ futuro entre 00:00 e 12:00 UTC e derrubava a suíte nesse intervalo; agora
 usa `T00:00:00Z` e há um caso explícito para data futura. O resumo mensal
 passou a exibir também o agrupamento por categoria e natureza, com parcelas
 de cartão no mês da fatura, reconciliado com os totais do mês. O filtro por
-entidade passou a valer também para o resumo mensal e surgiu a página de
+entidade passou a valer também para o resumo mensal e surgiu, à época, a página de
 Relatórios, com receitas e despesas por entidade em um intervalo de meses
 (grupo “Sem entidade” para reconciliar com o período). O cadastro de conta
 passou a aceitar tipo e instituição, com o catálogo global de instituições
 (`GET /api/institutions`) e a entrada `OUTRA` para nomes ainda fora do
-catálogo. A página de Relatórios ganhou a série mensal do período
+catálogo. A antiga página de Relatórios ganhou a série mensal do período
 (`GET /api/reports/monthly`), com meses vazios preenchidos com zero e um
 gráfico de receitas e despesas realizadas desenhado em SVG — sem biblioteca
 de gráficos, porque o frontend apenas apresenta os números calculados no
-backend. O cartão também passou a referenciar instituições do catálogo,
+backend. Essa página e os endpoints `/api/reports/*` foram posteriormente
+removidos em favor da Relação Anual; o resumo mensal permanece. O cartão
+também passou a referenciar instituições do catálogo,
 com a entrada `OUTRA` para nomes desconhecidos.
 O agrupamento mensal foi testado com lançamentos legados, despesas comuns e
 parcelas abertas/estornadas de cartão. Estorno de parcelas fechadas,
@@ -722,8 +734,9 @@ sessão respondem `401`. Todas as telas têm estado vazio próprio. Um percurso
 completo foi feito no navegador com usuário novo: cadastro → login → home
 vazio → categoria → conta → despesa com entidade criada junto → cartão →
 compra parcelada de R$ 120,00 → resumo mensal com agrupamentos → filtro por
-entidade → relatórios com gráfico e quebra por entidade. O Lighthouse na
-página de relatórios acusa acessibilidade 1,0 e boas práticas 1,0 (o SEO
+entidade → antiga página de relatórios com gráfico e quebra por entidade.
+O Lighthouse naquela página, hoje removida, acusou acessibilidade 1,0 e
+boas práticas 1,0 (o SEO
 perde um ponto só pela ausência de meta description, irrelevante para um
 aplicativo autenticado). O cartão passou a referenciar instituições do
 catálogo, com a entrada `OUTRA` para nomes desconhecidos, igual às contas.

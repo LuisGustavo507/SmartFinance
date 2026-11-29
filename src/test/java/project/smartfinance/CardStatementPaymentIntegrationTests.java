@@ -104,6 +104,10 @@ class CardStatementPaymentIntegrationTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.realizedExpenses").value(20))
                 .andExpect(jsonPath("$.necessityTotals[0].realizedExpenses").value(20));
+        mvc.perform(get("/api/annual-overview").param("year", oldMonth.substring(0, 4))
+                        .cookie(owner))
+                .andExpect(jsonPath("$.categories[0].months[%d]".formatted(
+                        Integer.parseInt(oldMonth.substring(5)) - 1)).value(20));
         mvc.perform(get("/api/card-credits").param("month",
                         java.time.YearMonth.now(ZoneOffset.UTC).toString()).cookie(owner))
                 .andExpect(status().isOk())
@@ -147,6 +151,11 @@ class CardStatementPaymentIntegrationTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.realizedExpenses").value(30))
                 .andExpect(jsonPath("$.reversalCreditsApplied").value(20));
+        String nextMonth = value(newPurchase, "$.installments[0].statementReferenceMonth");
+        mvc.perform(get("/api/annual-overview").param("year", nextMonth.substring(0, 4))
+                        .cookie(owner))
+                .andExpect(jsonPath("$.categories[0].months[%d]".formatted(
+                        Integer.parseInt(nextMonth.substring(5)) - 1)).value(30));
         mvc.perform(payment(csrf, owner, nextStatement, wallet, null, today))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.amount").value(10));
     }

@@ -72,6 +72,8 @@ describe('App shell', () => {
     expect(nav?.querySelector('a[href="/carteiras"]')?.textContent).toContain('Carteiras');
     expect(nav?.querySelector('a[href="/cartoes"]')?.textContent).toContain('Cartões');
     expect(nav?.querySelector('a[href="/faturas"]')?.textContent).toContain('Faturas');
+    expect(nav?.querySelector('a[href="/relacao-anual"]')?.textContent).toContain('Relação Anual');
+    expect(nav?.querySelector('a[href="/relatorios"]')).toBeNull();
     expect(compiled.querySelector('h1')?.textContent).toContain('Olá, Ana');
     expect(compiled.textContent).toContain('Saldo estimado total');
     expect(compiled.textContent).toMatch(/R\$\s1\.100,00/);

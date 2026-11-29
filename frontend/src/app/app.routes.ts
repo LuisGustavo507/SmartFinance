@@ -60,9 +60,9 @@ export const routes: Routes = [
         loadComponent: () => import('./pages/entities-page').then(page => page.EntitiesPage)
       },
       {
-        path: 'relatorios',
-        title: 'Relatórios · Smart Finance',
-        loadComponent: () => import('./pages/reports-page').then(page => page.ReportsPage)
+        path: 'relacao-anual',
+        title: 'Relação Anual · Smart Finance',
+        loadComponent: () => import('./pages/annual-overview-page').then(page => page.AnnualOverviewPage)
       }
     ]
   },

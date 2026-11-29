@@ -1,5 +1,9 @@
 # Conclusão incremental da V1
 
+> Registro histórico da V1: a página de Relatórios e `/api/reports/*`
+> descritos abaixo foram posteriormente retirados e substituídos pela
+> Relação Anual. Ver `PLANO_RELACAO_ANUAL.md` e `README.md` para o contrato atual.
+
 Este é o roteiro operacional das lacunas **documentadas** da V1. Antes de
 cada etapa, conferir este arquivo, as regras de produto e o comportamento
 atual; depois de implementar, validar e registrar evidências aqui, avançar

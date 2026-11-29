@@ -58,6 +58,9 @@ class PayableIntegrationTests {
                 .andExpect(jsonPath("$.projectedResult").value(-100))
                 .andExpect(jsonPath("$.categoryTotals[0].pendingExpenses").value(100))
                 .andExpect(jsonPath("$.necessityTotals[0].pendingExpenses").value(100));
+        mvc.perform(get("/api/annual-overview").param("year", month.substring(0, 4)).cookie(owner))
+                .andExpect(jsonPath("$.expenseTotals[%d]".formatted(due.getMonthValue() - 1))
+                        .value(100));
         mvc.perform(get("/api/payables").param("month", due.plusMonths(2).toString().substring(0, 7))
                         .cookie(owner))
                 .andExpect(jsonPath("$[0].id").value(id))
@@ -76,12 +79,12 @@ class PayableIntegrationTests {
                 .andExpect(jsonPath("$.realizedExpenses").value(100))
                 .andExpect(jsonPath("$.pendingExpenses").value(0))
                 .andExpect(jsonPath("$.projectedResult").value(-100));
-        mvc.perform(get("/api/reports/monthly").param("from", month).param("to", month).cookie(owner))
-                .andExpect(jsonPath("$[0].realizedExpenses").value(100))
-                .andExpect(jsonPath("$[0].pendingExpenses").value(0));
-        mvc.perform(get("/api/reports/entity-period").param("from", month).param("to", month)
-                        .cookie(owner))
-                .andExpect(jsonPath("$.entities[0].realizedExpenses").value(100));
+        mvc.perform(get("/api/annual-overview").param("year", month.substring(0, 4)).cookie(owner))
+                .andExpect(jsonPath("$.categories[0].categoryName").value("Energia"))
+                .andExpect(jsonPath("$.expenseTotals[%d]".formatted(due.getMonthValue() - 1))
+                        .value(100))
+                .andExpect(jsonPath("$.results[%d]".formatted(due.getMonthValue() - 1))
+                        .value(-100));
         mvc.perform(mutate(post("/api/payables/{id}/payments", id), csrf, owner)
                         .content("{\"walletId\":%d,\"paidOn\":\"%s\"}".formatted(walletB, due)))
                 .andExpect(status().isConflict());
@@ -97,6 +100,9 @@ class PayableIntegrationTests {
         mvc.perform(get("/api/monthly-summary").param("month", month).cookie(owner))
                 .andExpect(jsonPath("$.pendingExpenses").value(100))
                 .andExpect(jsonPath("$.realizedExpenses").value(0));
+        mvc.perform(get("/api/annual-overview").param("year", month.substring(0, 4)).cookie(owner))
+                .andExpect(jsonPath("$.expenseTotals[%d]".formatted(due.getMonthValue() - 1))
+                        .value(100));
         mvc.perform(mutate(put("/api/payables/{id}", id), csrf, owner)
                         .content(payable(category, entity, due, "90.00")))
                 .andExpect(status().isOk())

@@ -1,0 +1,77 @@
+package project.smartfinance.infrastructure.persistence;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Repository;
+import project.smartfinance.application.summary.AnnualOverviewReader;
+import project.smartfinance.domain.category.Category.Kind;
+import project.smartfinance.domain.summary.AnnualCategoryRow;
+
+@Repository
+class JdbcAnnualOverviewReader implements AnnualOverviewReader {
+    private final JdbcTemplate jdbc;
+
+    JdbcAnnualOverviewReader(JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    @Override
+    public List<AnnualCategoryRow> read(int ownerUserId, LocalDate from, LocalDate until) {
+        var values = jdbc.query("""
+                WITH movimentos AS (
+                    SELECT l.mes_referencia AS mes, l.categoria_id, l.valor
+                    FROM lancamento_financeiro l
+                    WHERE l.owner_user_id = ? AND l.mes_referencia >= ?
+                        AND l.mes_referencia < ?
+                        AND l.status IN ('PREVISTO', 'EFETIVADO')
+                    UNION ALL
+                    SELECT f.mes_referencia, purchase.categoria_id, p.valor
+                    FROM parcela_cartao p
+                    JOIN compra_cartao purchase ON purchase.id = p.compra_cartao_id
+                        AND purchase.owner_user_id = p.owner_user_id
+                    JOIN fatura_cartao f ON f.id = p.fatura_cartao_id
+                        AND f.owner_user_id = p.owner_user_id
+                    WHERE p.owner_user_id = ? AND f.mes_referencia >= ?
+                        AND f.mes_referencia < ?
+                        AND ((f.status IN ('FECHADA', 'ATRASADA', 'PAGA')
+                                AND p.status IN ('ATIVA', 'ESTORNADA'))
+                            OR (f.status IN ('PROJETADA', 'ABERTA')
+                                AND p.status = 'ATIVA'))
+                    UNION ALL
+                    SELECT date_trunc('month', o.data_vencimento)::date,
+                        o.categoria_id, o.valor
+                    FROM conta_pagar o
+                    WHERE o.owner_user_id = ? AND o.cancelada_em IS NULL
+                        AND o.data_vencimento >= ? AND o.data_vencimento < ?
+                )
+                SELECT m.categoria_id, cat.nome, cat.natureza, m.mes, SUM(m.valor)
+                FROM movimentos m
+                JOIN categoria cat ON cat.id = m.categoria_id AND cat.owner_user_id = ?
+                GROUP BY m.categoria_id, cat.nome, cat.natureza, m.mes
+                ORDER BY cat.natureza DESC, cat.nome, m.categoria_id, m.mes
+                """, (rs, row) -> new Cell(rs.getInt(1), rs.getString(2),
+                Kind.valueOf(rs.getString(3)), rs.getDate(4).toLocalDate(),
+                rs.getBigDecimal(5)), ownerUserId, from, until,
+                ownerUserId, from, until, ownerUserId, from, until, ownerUserId);
+        var groups = new LinkedHashMap<Integer, AnnualCategoryRow>();
+        for (var cell : values) {
+            var group = groups.computeIfAbsent(cell.categoryId(), id ->
+                    new AnnualCategoryRow(id, cell.categoryName(), cell.kind(),
+                            new ArrayList<>(Collections.nCopies(12, BigDecimal.ZERO))));
+            group.months().set(cell.month().getMonthValue() - 1, cell.value());
+        }
+        return groups.values().stream()
+                .map(group -> new AnnualCategoryRow(group.categoryId(),
+                        group.categoryName(), group.kind(), List.copyOf(group.months())))
+                .toList();
+    }
+
+    private record Cell(int categoryId, String categoryName, Kind kind,
+            LocalDate month, BigDecimal value) {
+    }
+}

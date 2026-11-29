@@ -3,7 +3,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { ActionConfirmation } from './action-confirmation';
 import { money } from './format';
-import { Api, CardInstallment, CardPurchase, CardStatement, Category, CategoryKind, Counterparty, CreditCard, Entry, EntityPeriodReport, Institution, MonthlyPoint, MonthlySummary, Necessity, Profile, ReversalCredit, Transfer, Wallet, WalletType } from './api';
+import { Api, CardInstallment, CardPurchase, CardStatement, Category, CategoryKind, Counterparty, CreditCard, Entry, Institution, MonthlySummary, Necessity, Profile, ReversalCredit, Transfer, Wallet, WalletType } from './api';
 
 @Injectable({ providedIn: 'root' })
 export class FinanceStore {
@@ -19,10 +19,6 @@ export class FinanceStore {
   readonly selectedSeriesId = signal<number | null>(null);
   readonly editingEntryId = signal<number | null>(null);
   readonly monthlySummary = signal<MonthlySummary | null>(null);
-  readonly entityPeriodReport = signal<EntityPeriodReport | null>(null);
-  readonly monthlyPoints = signal<MonthlyPoint[]>([]);
-  readonly reportLoading = signal(false);
-  readonly reportLoadFailed = signal(false);
   readonly transfers = signal<Transfer[]>([]);
   readonly cards = signal<CreditCard[]>([]);
   readonly cardStatements = signal<CardStatement[]>([]);
@@ -75,8 +71,6 @@ export class FinanceStore {
   entryEntityId: number | null = null;
   entryNewEntityName = '';
   filterEntityId: number | null = null;
-  reportFromMonth = new Date().toISOString().slice(0, 7);
-  reportToMonth = new Date().toISOString().slice(0, 7);
   entryDescription = '';
   entryAmount: number | null = null;
   entryDate = new Date().toISOString().slice(0, 10);
@@ -882,38 +876,6 @@ export class FinanceStore {
       }
     } finally {
       if (requestId === this.entriesRequest) this.entriesLoading.set(false);
-    }
-  }
-
-  async loadEntityPeriodReport(): Promise<void> {
-    if (this.busy()) return;
-    this.error.set('');
-    if (!this.reportFromMonth || !this.reportToMonth) {
-      this.error.set('Informe o início e o fim do período.');
-      return;
-    }
-    if (this.reportFromMonth > this.reportToMonth) {
-      this.error.set('O início do período deve vir antes do fim.');
-      return;
-    }
-    this.busy.set(true);
-    this.reportLoading.set(true);
-    this.reportLoadFailed.set(false);
-    this.entityPeriodReport.set(null);
-    this.monthlyPoints.set([]);
-    try {
-      const [report, points] = await Promise.all([
-        firstValueFrom(this.api.entityPeriodReport(this.reportFromMonth, this.reportToMonth)),
-        firstValueFrom(this.api.monthlyReport(this.reportFromMonth, this.reportToMonth))
-      ]);
-      this.entityPeriodReport.set(report);
-      this.monthlyPoints.set(points);
-    } catch (error) {
-      this.reportLoadFailed.set(true);
-      this.error.set(this.message(error, 'Não foi possível gerar o relatório.'));
-    } finally {
-      this.busy.set(false);
-      this.reportLoading.set(false);
     }
   }
 

@@ -1,0 +1,90 @@
+<header class="page-header">
+  <div>
+    <p class="eyebrow">Visão consolidada</p>
+    <h1>Relação Anual</h1>
+    <p class="page-subtitle">Receitas e despesas por categoria, mês a mês.</p>
+  </div>
+</header>
+
+<div class="annual-navigation" aria-label="Selecionar ano">
+  <p-button icon="pi pi-chevron-left" [ariaLabel]="'Ano anterior a ' + year()"
+            severity="secondary" [outlined]="true" [disabled]="year() <= 1"
+            (onClick)="changeYear(-1)" />
+  <strong aria-live="polite">{{ year() }}</strong>
+  <p-button icon="pi pi-chevron-right" [ariaLabel]="'Ano seguinte a ' + year()"
+            severity="secondary" [outlined]="true" [disabled]="year() >= 9998"
+            (onClick)="changeYear(1)" />
+</div>
+
+@if (loading()) {
+  <p role="status" class="annual-message">Carregando relação de {{ year() }}...</p>
+} @else if (failed()) {
+  <div class="annual-message" role="alert">
+    <p>Não foi possível carregar a relação de {{ year() }}.</p>
+    <p-button label="Tentar novamente" severity="secondary" (onClick)="load()" />
+  </div>
+} @else if (overview(); as data) {
+  @if (data.categories.length === 0) {
+    <p class="annual-message" role="status">Nenhuma receita ou despesa registrada em {{ year() }}.</p>
+  } @else {
+    <p class="annual-hint" id="annual-scroll-hint">Deslize a tabela para ver os demais meses.</p>
+    <div class="annual-scroll" tabindex="0" role="region"
+         [attr.aria-label]="'Relação Anual de ' + year()" aria-describedby="annual-scroll-hint">
+      <table>
+        <caption>Receitas, despesas e resultado por mês de {{ year() }}</caption>
+        <thead>
+          <tr>
+            <th scope="col">Categoria</th>
+            @for (month of months; track month) {
+              <th scope="col">{{ month }}</th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="section-heading income-heading">
+            <th scope="row" [attr.colspan]="13">Receitas</th>
+          </tr>
+          @for (row of income(); track row.categoryId) {
+            <tr>
+              <th scope="row">{{ row.categoryName }}</th>
+              @for (amount of row.months; track $index) {
+                <td>{{ money(amount) }}</td>
+              }
+            </tr>
+          }
+          <tr class="subtotal income-subtotal">
+            <th scope="row">Total de receitas</th>
+            @for (amount of data.incomeTotals; track $index) {
+              <td>{{ money(amount) }}</td>
+            }
+          </tr>
+          <tr class="section-heading expense-heading">
+            <th scope="row" [attr.colspan]="13">Despesas</th>
+          </tr>
+          @for (row of expenses(); track row.categoryId) {
+            <tr>
+              <th scope="row">{{ row.categoryName }}</th>
+              @for (amount of row.months; track $index) {
+                <td>{{ money(amount) }}</td>
+              }
+            </tr>
+          }
+          <tr class="subtotal expense-subtotal">
+            <th scope="row">Total de despesas</th>
+            @for (amount of data.expenseTotals; track $index) {
+              <td>{{ money(amount) }}</td>
+            }
+          </tr>
+          <tr class="subtotal result">
+            <th scope="row">Resultado</th>
+            @for (amount of data.results; track $index) {
+              <td>{{ money(amount) }}</td>
+            }
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="annual-note">Valores realizados e previstos, incluindo contas a pagar. Despesas de cartão
+      seguem o mês da fatura; créditos de estorno não são abatidos.</p>
+  }
+}
