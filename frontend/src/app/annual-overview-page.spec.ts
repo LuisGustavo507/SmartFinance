@@ -84,4 +84,91 @@ describe('AnnualOverviewPage', () => {
     expect(fixture.nativeElement.textContent).toContain('Nenhuma receita ou despesa registrada');
     http.verify();
   });
+
+  it('filters one or several nonconsecutive months without refetching or changing the totals', async () => {
+    const fixture = TestBed.createComponent(AnnualOverviewPage);
+    const http = TestBed.inject(HttpTestingController);
+    fixture.detectChanges();
+    const year = fixture.componentInstance.year();
+    http.expectOne(request => request.url === '/api/annual-overview').flush({
+      year,
+      categories: [
+        { categoryId: 1, categoryName: 'Salário', kind: 'RECEITA', months: [100, ...Array(11).fill(0)] },
+        { categoryId: 2, categoryName: 'Mercado', kind: 'DESPESA',
+          months: [0, 0, 30, ...Array(9).fill(0)] }
+      ],
+      incomeTotals: [100, ...Array(11).fill(0)],
+      expenseTotals: [0, 0, 30, ...Array(9).fill(0)],
+      results: [100, 0, -30, ...Array(9).fill(0)]
+    });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    const buttons = () => Array.from(element.querySelectorAll('.annual-month-options button')) as HTMLButtonElement[];
+    const month = (name: string) => buttons().find(button => button.textContent?.trim() === name)!;
+    (element.querySelector('.annual-month-filter summary') as HTMLElement).click();
+    month('janeiro').click();
+    fixture.detectChanges();
+    expect(element.querySelector('.annual-fixed thead')?.textContent).toContain('janeiro');
+    expect(element.querySelector('.annual-fixed thead')?.textContent).not.toContain('março');
+    expect(element.querySelector('.annual-income-rows')?.textContent).toContain('Salário');
+    expect(element.querySelector('.annual-expense-rows')?.textContent).not.toContain('Mercado');
+    expect(element.querySelector('.annual-bottom')?.textContent).toMatch(/R\$\s100,00/);
+    expect(month('janeiro').getAttribute('aria-pressed')).toBe('true');
+
+    month('março').click();
+    fixture.detectChanges();
+    expect(element.querySelector('.annual-fixed thead')?.textContent).toContain('março');
+    expect(element.querySelector('.annual-expense-rows')?.textContent).toContain('Mercado');
+    expect(element.querySelector('.annual-bottom')?.textContent).toMatch(/-R\$\s30,00/);
+    month('janeiro').click();
+    fixture.detectChanges();
+    expect(element.querySelector('.annual-income-rows')?.textContent).not.toContain('Salário');
+    expect(element.querySelector('.annual-fixed thead')?.textContent).not.toContain('janeiro');
+
+    month('fevereiro').click();
+    fixture.detectChanges();
+    expect(element.querySelector('.annual-fixed thead')?.textContent).toContain('fevereiro');
+    expect(element.querySelector('.annual-fixed thead')?.textContent).toContain('março');
+    buttons()[0].click();
+    fixture.detectChanges();
+    expect(element.querySelector('.annual-fixed thead')?.querySelectorAll('th')).toHaveLength(13);
+    expect(element.querySelector('.annual-income-rows')?.textContent).toContain('Salário');
+    month('janeiro').click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.selectedMonths()).toEqual([0]);
+    month('janeiro').click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.selectedMonths()).toBeNull();
+    expect(element.querySelector('.annual-fixed thead')?.querySelectorAll('th')).toHaveLength(13);
+    http.expectNone('/api/annual-overview');
+    http.verify();
+  });
+
+  it('retains the month filter when switching years and shows a distinct empty state', async () => {
+    const fixture = TestBed.createComponent(AnnualOverviewPage);
+    const http = TestBed.inject(HttpTestingController);
+    fixture.detectChanges();
+    const year = fixture.componentInstance.year();
+    const annual = (income: number) => ({
+      year, categories: [{ categoryId: 1, categoryName: 'Salário', kind: 'RECEITA',
+        months: [income, ...Array(11).fill(0)] }],
+      incomeTotals: [income, ...Array(11).fill(0)], expenseTotals: Array(12).fill(0),
+      results: [income, ...Array(11).fill(0)]
+    });
+    http.expectOne(request => request.url === '/api/annual-overview').flush(annual(100));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    fixture.componentInstance.toggleMonth(1);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Nenhuma receita ou despesa nos meses selecionados');
+    (fixture.nativeElement.querySelector('button[aria-label^="Ano anterior"]') as HTMLButtonElement).click();
+    http.expectOne(request => request.params.get('year') === String(year - 1))
+      .flush({ ...annual(50), year: year - 1 });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.selectedMonths()).toEqual([1]);
+    expect(fixture.nativeElement.textContent).toContain('Nenhuma receita ou despesa nos meses selecionados');
+    http.verify();
+  });
 });

@@ -1,4 +1,4 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, ElementRef, inject, OnInit, signal, viewChild } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { ButtonModule } from 'primeng/button';
 import { Api, AnnualOverview } from '../api';
@@ -23,7 +23,24 @@ export class AnnualOverviewPage implements OnInit {
   readonly money = money;
   readonly months = Array.from({ length: 12 }, (_, index) =>
     new Date(Date.UTC(2024, index, 1)).toLocaleDateString('pt-BR', { month: 'long', timeZone: 'UTC' }));
+  readonly selectedMonths = signal<number[] | null>(null);
+  readonly visibleMonths = computed(() => this.months
+    .map((label, index) => ({ label, index }))
+    .filter(month => this.selectedMonths()?.includes(month.index) ?? true));
+  readonly monthSelectionLabel = computed(() => {
+    const selected = this.selectedMonths();
+    if (selected === null) return 'Todos';
+    if (selected.length === 1) return this.months[selected[0]];
+    return `${selected.length} meses`;
+  });
+  readonly visibleIncome = computed(() => this.income()
+    .filter(row => this.visibleMonths().some(month => row.months[month.index] !== 0)));
+  readonly visibleExpenses = computed(() => this.expenses()
+    .filter(row => this.visibleMonths().some(month => row.months[month.index] !== 0)));
+  readonly tableMinWidth = computed(() => 220 + this.visibleMonths().length * 112);
+  readonly tableMaxWidth = computed(() => 220 + this.visibleMonths().length * 135);
   readonly horizontalOffset = signal(0);
+  private readonly annualScroll = viewChild<ElementRef<HTMLElement>>('annualScroll');
   private requestId = 0;
 
   ngOnInit(): void {
@@ -39,6 +56,29 @@ export class AnnualOverviewPage implements OnInit {
 
   onHorizontalScroll(event: Event): void {
     this.horizontalOffset.set((event.target as HTMLElement).scrollLeft);
+  }
+
+  showAllMonths(): void {
+    this.selectedMonths.set(null);
+    this.resetHorizontalScroll();
+  }
+
+  toggleMonth(index: number): void {
+    const current = this.selectedMonths();
+    if (current === null) {
+      this.selectedMonths.set([index]);
+    } else if (current.includes(index)) {
+      this.selectedMonths.set(current.length === 1 ? null : current.filter(month => month !== index));
+    } else {
+      this.selectedMonths.set([...current, index].sort((a, b) => a - b));
+    }
+    this.resetHorizontalScroll();
+  }
+
+  private resetHorizontalScroll(): void {
+    const scroll = this.annualScroll();
+    if (scroll) scroll.nativeElement.scrollLeft = 0;
+    this.horizontalOffset.set(0);
   }
 
   async load(): Promise<void> {

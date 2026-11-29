@@ -1,14 +1,76 @@
 :host { display: block; min-width: 0; }
 .annual-header { margin-bottom: .15rem; }
 .annual-header h1 { margin-bottom: 0; }
+.annual-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: .75rem;
+  margin: .2rem 0 .45rem;
+}
 .annual-navigation {
+  grid-column: 2;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 1rem;
-  margin: .2rem 0 .45rem;
 }
 .annual-navigation strong { font-size: 1.3rem; font-variant-numeric: tabular-nums; }
+.annual-month-filter {
+  grid-column: 3;
+  justify-self: end;
+  position: relative;
+  z-index: 4;
+}
+.annual-month-filter summary {
+  cursor: pointer;
+  list-style: none;
+  padding: .45rem .7rem;
+  border: 1px solid var(--sf-border);
+  border-radius: .5rem;
+  background: var(--sf-white);
+  color: var(--sf-link-dark);
+  font-weight: 600;
+}
+.annual-month-filter summary::-webkit-details-marker { display: none; }
+.annual-month-filter summary::after { content: ' ▾'; }
+.annual-month-filter[open] summary::after { content: ' ▴'; }
+.annual-month-options {
+  position: absolute;
+  top: calc(100% + .25rem);
+  right: 0;
+  width: min(18rem, calc(100vw - 2rem));
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .4rem;
+  padding: .7rem;
+  border: 1px solid var(--sf-border);
+  border-radius: .6rem;
+  background: var(--sf-white);
+  box-shadow: var(--sf-shadow);
+}
+.annual-filter-instruction {
+  grid-column: 1 / -1;
+  margin: 0 0 .2rem;
+  color: var(--sf-muted);
+  font-size: .83rem;
+}
+.annual-month-options button {
+  border: 1px solid var(--sf-border);
+  border-radius: .4rem;
+  padding: .4rem;
+  background: var(--sf-white);
+  color: var(--sf-ink);
+  text-transform: capitalize;
+  cursor: pointer;
+}
+.annual-month-options button:first-of-type { grid-column: 1 / -1; text-transform: none; }
+.annual-month-options button[aria-pressed="true"] {
+  background: var(--sf-sky);
+  border-color: var(--sf-link);
+  color: var(--sf-link-dark);
+  font-weight: 700;
+}
 .annual-message {
   padding: 1rem;
   border: 1px solid var(--sf-border);
@@ -30,7 +92,6 @@
   display: flex;
   flex-direction: column;
   width: 100%;
-  min-width: 1550px;
   height: calc(100dvh - 168px);
   min-height: 390px;
 }
@@ -91,3 +152,8 @@
 .expense-subtotal th, .expense-subtotal td { background: #FFF0E1 !important; }
 .result th, .result td { background: #DDEBF9 !important; border-bottom: 0; }
 .annual-note { color: var(--sf-muted); font-size: .82rem; margin: .45rem 0 0; }
+@media (max-width: 700px) {
+  .annual-controls { grid-template-columns: 1fr auto; }
+  .annual-navigation { grid-column: 1; justify-self: start; }
+  .annual-month-filter { grid-column: 2; }
+}

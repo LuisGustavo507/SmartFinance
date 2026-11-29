@@ -106,3 +106,20 @@ disponível. Não alterar a API, os dados, nem as regras de soma.
 baixas na validação visual. Se não houver espaço físico para todas as regiões
 e totais, permitir rolagem da página sem recortar conteúdo; não impor um valor
 fixo de pixels antes de observar as resoluções reais.
+
+## Filtro de meses — implementado
+
+- A consulta começa com os doze meses. No controle **Meses**, escolher um mês
+  exibe apenas sua coluna; outros meses podem ser adicionados ou retirados
+  individualmente, inclusive não consecutivos. Retirar o último mês selecionado
+  ou escolher **Todos os meses** restaura a tabela anual completa.
+- A seleção permanece ao navegar entre anos. O filtro usa os dados anuais já
+  carregados: não solicita novamente a API ao mudar os meses nem altera os
+  valores calculados. Subtotais e resultado mantêm somente as colunas
+  selecionadas; categorias sem valores nelas não são exibidas.
+- Se o ano possui dados, mas não nos meses selecionados, uma mensagem própria
+  diferencia esse caso de um ano inteiro sem registros. O controle permanece
+  disponível para alterar a seleção.
+- Testes de componente verificam seleção única e combinada, meses não
+  consecutivos, retorno a todos, totais e navegação anual. A interação foi
+  conferida no navegador com API simulada; não houve alteração no backend.

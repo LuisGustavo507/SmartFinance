@@ -5,14 +5,28 @@
   </div>
 </header>
 
-<div class="annual-navigation" aria-label="Selecionar ano">
-  <p-button icon="pi pi-chevron-left" [ariaLabel]="'Ano anterior a ' + year()"
-            severity="secondary" [outlined]="true" [disabled]="year() <= 1"
-            (onClick)="changeYear(-1)" />
-  <strong aria-live="polite">{{ year() }}</strong>
-  <p-button icon="pi pi-chevron-right" [ariaLabel]="'Ano seguinte a ' + year()"
-            severity="secondary" [outlined]="true" [disabled]="year() >= 9998"
-            (onClick)="changeYear(1)" />
+<div class="annual-controls">
+  <div class="annual-navigation" aria-label="Selecionar ano">
+    <p-button icon="pi pi-chevron-left" [ariaLabel]="'Ano anterior a ' + year()"
+              severity="secondary" [outlined]="true" [disabled]="year() <= 1"
+              (onClick)="changeYear(-1)" />
+    <strong aria-live="polite">{{ year() }}</strong>
+    <p-button icon="pi pi-chevron-right" [ariaLabel]="'Ano seguinte a ' + year()"
+              severity="secondary" [outlined]="true" [disabled]="year() >= 9998"
+              (onClick)="changeYear(1)" />
+  </div>
+  <details class="annual-month-filter">
+    <summary>Meses: {{ monthSelectionLabel() }}</summary>
+    <div class="annual-month-options" role="group" aria-label="Filtrar meses">
+      <p class="annual-filter-instruction">Escolha um mês e adicione outros se desejar.</p>
+      <button type="button" [attr.aria-pressed]="selectedMonths() === null"
+              (click)="showAllMonths()">Todos os meses</button>
+      @for (month of months; track $index) {
+        <button type="button" [attr.aria-pressed]="selectedMonths()?.includes($index) ?? false"
+                (click)="toggleMonth($index)">{{ month }}</button>
+      }
+    </div>
+  </details>
 </div>
 
 @if (loading()) {
@@ -25,20 +39,24 @@
 } @else if (overview(); as data) {
   @if (data.categories.length === 0) {
     <p class="annual-message" role="status">Nenhuma receita ou despesa registrada em {{ year() }}.</p>
+  } @else if (visibleIncome().length === 0 && visibleExpenses().length === 0) {
+    <p class="annual-message" role="status">Nenhuma receita ou despesa nos meses selecionados de {{ year() }}.</p>
   } @else {
-    <div class="annual-scroll" tabindex="0" role="region"
+    <div #annualScroll class="annual-scroll" tabindex="0" role="region"
          [attr.aria-label]="'Relação Anual de ' + year()"
+         [style.max-width.px]="tableMaxWidth()"
          (scroll)="onHorizontalScroll($event)">
-      <div class="annual-grid" [style.--annual-horizontal-offset.px]="horizontalOffset()">
+      <div class="annual-grid" [style.--annual-horizontal-offset.px]="horizontalOffset()"
+           [style.min-width.px]="tableMinWidth()">
         <div class="annual-band annual-fixed">
           <table class="annual-table">
             <caption class="sr-only">Meses de {{ year() }}</caption>
-            <colgroup><col class="category-column" /><col span="12" /></colgroup>
+            <colgroup><col class="category-column" /><col [attr.span]="visibleMonths().length" /></colgroup>
             <thead>
               <tr>
                 <th scope="col">Categoria</th>
-                @for (month of months; track month) {
-                  <th scope="col">{{ month }}</th>
+                @for (month of visibleMonths(); track month.index) {
+                  <th scope="col">{{ month.label }}</th>
                 }
               </tr>
             </thead>
@@ -50,17 +68,17 @@
              role="region" [attr.aria-label]="'Categorias de receitas de ' + year()">
           <table class="annual-table">
             <caption class="sr-only">Receitas por categoria e mês de {{ year() }}</caption>
-            <colgroup><col class="category-column" /><col span="12" /></colgroup>
+            <colgroup><col class="category-column" /><col [attr.span]="visibleMonths().length" /></colgroup>
             <thead class="sr-only"><tr>
               <th scope="col">Categoria</th>
-              @for (month of months; track month) { <th scope="col">{{ month }}</th> }
+              @for (month of visibleMonths(); track month.index) { <th scope="col">{{ month.label }}</th> }
             </tr></thead>
             <tbody>
-              @for (row of income(); track row.categoryId) {
+              @for (row of visibleIncome(); track row.categoryId) {
                 <tr>
                   <th scope="row">{{ row.categoryName }}</th>
-                  @for (amount of row.months; track $index) {
-                    <td>{{ money(amount) }}</td>
+                  @for (month of visibleMonths(); track month.index) {
+                    <td>{{ money(row.months[month.index]) }}</td>
                   }
                 </tr>
               }
@@ -70,15 +88,15 @@
         <div class="annual-band annual-fixed">
           <table class="annual-table income-subtotal subtotal">
             <caption class="sr-only">Total mensal de receitas de {{ year() }}</caption>
-            <colgroup><col class="category-column" /><col span="12" /></colgroup>
+            <colgroup><col class="category-column" /><col [attr.span]="visibleMonths().length" /></colgroup>
             <thead class="sr-only"><tr>
               <th scope="col">Categoria</th>
-              @for (month of months; track month) { <th scope="col">{{ month }}</th> }
+              @for (month of visibleMonths(); track month.index) { <th scope="col">{{ month.label }}</th> }
             </tr></thead>
             <tbody><tr>
               <th scope="row">Total de receitas</th>
-              @for (amount of data.incomeTotals; track $index) {
-                <td>{{ money(amount) }}</td>
+              @for (month of visibleMonths(); track month.index) {
+                <td>{{ money(data.incomeTotals[month.index]) }}</td>
               }
             </tr></tbody>
           </table>
@@ -89,17 +107,17 @@
              role="region" [attr.aria-label]="'Categorias de despesas de ' + year()">
           <table class="annual-table">
             <caption class="sr-only">Despesas por categoria e mês de {{ year() }}</caption>
-            <colgroup><col class="category-column" /><col span="12" /></colgroup>
+            <colgroup><col class="category-column" /><col [attr.span]="visibleMonths().length" /></colgroup>
             <thead class="sr-only"><tr>
               <th scope="col">Categoria</th>
-              @for (month of months; track month) { <th scope="col">{{ month }}</th> }
+              @for (month of visibleMonths(); track month.index) { <th scope="col">{{ month.label }}</th> }
             </tr></thead>
             <tbody>
-              @for (row of expenses(); track row.categoryId) {
+              @for (row of visibleExpenses(); track row.categoryId) {
                 <tr>
                   <th scope="row">{{ row.categoryName }}</th>
-                  @for (amount of row.months; track $index) {
-                    <td>{{ money(amount) }}</td>
+                  @for (month of visibleMonths(); track month.index) {
+                    <td>{{ money(row.months[month.index]) }}</td>
                   }
                 </tr>
               }
@@ -109,22 +127,22 @@
         <div class="annual-band annual-fixed">
           <table class="annual-table subtotal annual-bottom">
             <caption class="sr-only">Total mensal de despesas e resultado de {{ year() }}</caption>
-            <colgroup><col class="category-column" /><col span="12" /></colgroup>
+            <colgroup><col class="category-column" /><col [attr.span]="visibleMonths().length" /></colgroup>
             <thead class="sr-only"><tr>
               <th scope="col">Categoria</th>
-              @for (month of months; track month) { <th scope="col">{{ month }}</th> }
+              @for (month of visibleMonths(); track month.index) { <th scope="col">{{ month.label }}</th> }
             </tr></thead>
             <tbody>
               <tr class="expense-subtotal">
                 <th scope="row">Total de despesas</th>
-                @for (amount of data.expenseTotals; track $index) {
-                  <td>{{ money(amount) }}</td>
+                @for (month of visibleMonths(); track month.index) {
+                  <td>{{ money(data.expenseTotals[month.index]) }}</td>
                 }
               </tr>
               <tr class="result">
                 <th scope="row">Resultado</th>
-                @for (amount of data.results; track $index) {
-                  <td>{{ money(amount) }}</td>
+                @for (month of visibleMonths(); track month.index) {
+                  <td>{{ money(data.results[month.index]) }}</td>
                 }
               </tr>
             </tbody>
