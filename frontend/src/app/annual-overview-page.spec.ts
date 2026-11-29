@@ -31,17 +31,29 @@ describe('AnnualOverviewPage', () => {
     });
     await fixture.whenStable();
     fixture.detectChanges();
-    const table = fixture.nativeElement.querySelector('table') as HTMLTableElement;
-    expect(table.querySelectorAll('thead th')).toHaveLength(13);
-    expect(table.textContent).toContain('Salário');
-    expect(table.textContent).toContain('Mercado');
-    expect(table.textContent).toMatch(/R\$\s2\.950,00/);
-    expect(table.textContent).toMatch(/R\$\s0,00/);
+    const element = fixture.nativeElement as HTMLElement;
+    const tables = element.querySelectorAll('table');
+    expect(tables).toHaveLength(5);
+    for (const table of tables) {
+      expect(table.querySelectorAll('thead th')).toHaveLength(13);
+    }
+    expect(element.querySelector('.annual-income-rows')?.textContent).toContain('Salário');
+    expect(element.querySelector('.annual-expense-rows')?.textContent).toContain('Mercado');
+    expect(element.querySelector('.annual-bottom')?.textContent).toMatch(/R\$\s2\.950,00/);
+    expect(element.querySelector('.annual-income-rows')?.textContent).toMatch(/R\$\s0,00/);
+    expect(element.querySelectorAll('.section-heading')).toHaveLength(2);
+    const scroll = element.querySelector('.annual-scroll') as HTMLElement;
+    scroll.scrollLeft = 340;
+    scroll.dispatchEvent(new Event('scroll'));
+    fixture.detectChanges();
+    expect(page.horizontalOffset()).toBe(340);
+    expect(element.querySelector('.annual-grid')?.getAttribute('style')).toContain('340px');
 
     (fixture.nativeElement.querySelector('button[aria-label^="Ano anterior"]') as HTMLButtonElement)
       .click();
     fixture.detectChanges();
     expect(page.year()).toBe(year - 1);
+    expect(page.horizontalOffset()).toBe(0);
     expect(fixture.nativeElement.textContent).toContain(`Carregando relação de ${year - 1}`);
     http.expectOne(request => request.params.get('year') === String(year - 1))
       .flush({ year: year - 1, categories: [], incomeTotals: Array(12).fill(0),

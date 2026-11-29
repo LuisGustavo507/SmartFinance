@@ -116,6 +116,10 @@
 .mobile-brand img { width: 1.65rem; height: 1.65rem; object-fit: contain; }
 
 .page { width: 100%; max-width: 1180px; margin: 0 auto; padding: 1.25rem 1rem 3rem; }
+.page:has(app-annual-overview-page) {
+  max-width: none;
+  padding: .75rem 1rem 1rem;
+}
 .content-alert { margin: 1rem; }
 
 @media (min-width: 900px) {
@@ -123,5 +127,6 @@
   .content { margin-left: 260px; }
   .mobile-bar { display: none; }
   .page { padding: 2.25rem 2rem 4rem; }
+  .page:has(app-annual-overview-page) { padding: .75rem 1rem 1rem; }
   .scrim { display: none; }
 }

@@ -58,7 +58,7 @@ pagar”, regras de faturas e “Resumo mensal”); `PLANO_V1.md`, §§4, 5 e 7.
   movimento. A solução visual exata para telas estreitas pode ser avaliada
   durante a implementação, sem alterar o contrato financeiro.
 
-## Próxima adaptação de layout — planejamento, não implementada
+## Adaptação de layout — implementada
 
 **Objetivo:** aproveitar melhor a largura entre menu e borda da janela e a
 altura acima da tabela, manter as seções identificáveis ao rolar lateralmente
@@ -81,26 +81,26 @@ disponível. Não alterar a API, os dados, nem as regras de soma.
   rolagem vertical própria se houver muitas categorias**, para preservar espaço
   para despesas e para os dois totais finais.
 
-**Fatia proposta, a executar somente após autorização:**
+**Fatia autorizada e entregue:**
 
-1. Aplicar ajuste de largura e padding somente a `/relacao-anual`, sem
-   modificar o espaçamento das demais páginas. Abolir a largura mínima fixa
-   de 1530 px em favor de colunas que se acomodem na largura disponível, com
-   largura mínima legível e overflow horizontal quando necessário.
-2. Reorganizar a tabela em regiões de receitas, despesas e totais com largura
-   de colunas e posição horizontal sincronizadas. Fixar a célula identificadora
-   de cada seção junto à primeira coluna, sem ocultar rótulos, meses ou valores.
-3. Definir um limite de altura baseado no viewport para o quadro; distribuir o
-   espaço das listas de receitas e despesas, mantendo “Total de despesas” e
-   “Resultado” fora das áreas roláveis. Recomenda-se manter também “Total de
-   receitas” fora da lista rolável de receitas, para o subtotal não desaparecer
-   ao percorrê-la; isso é proposta de apresentação, não decisão adicional
-   confirmada. Testar a associação semântica de
-   categoria × mês e a navegação por teclado ao dividir a apresentação.
-4. Validar visualmente com poucos e muitos registros nas duas seções, incluindo
-   rolagem horizontal até dezembro, vertical em cada seção, redimensionamento,
-   janela baixa, ano vazio, carregamento e erro. Rodar testes de interface e
-   build; não há mudança prevista no backend nem em migrations.
+1. A largura e o padding foram ajustados somente em `/relacao-anual`, sem
+   alterar as demais páginas. As colunas usam a largura disponível com mínimo
+   legível; em janela de 1920 px, os doze meses aparecem sem rolagem lateral.
+2. A apresentação usa faixas de tabelas alinhadas em um único contêiner
+   horizontal; as listas têm rolagens verticais independentes. Os rótulos
+   de seção e a primeira coluna acompanham a posição horizontal. Cada tabela
+   interna possui cabeçalhos de mês acessíveis e rótulo próprio.
+3. A altura do quadro acompanha a altura do viewport; as listas de receitas
+   e despesas ficam entre cabeçalho, seções e subtotais. “Total de receitas”,
+   “Total de despesas” e “Resultado” permanecem fora das listas roláveis.
+   A posição horizontal é reiniciada ao trocar de ano.
+4. Os testes de interface e o build passaram. A inspeção visual foi realizada
+   em navegador com API simulada: largura de 1233 px, janela de 1920 px com
+   os doze meses simultâneos, viewport estreito de 390 px, muitas receitas e
+   despesas, rolagem horizontal até dezembro e rolagem vertical com totais
+   visíveis. A árvore de acessibilidade conserva cabeçalhos e rótulos. Os
+   estados vazio e de erro continuam cobertos por testes de componente.
+   Backend, migrations e regras financeiras não foram alterados.
 
 **Pendência adiável:** calibrar alturas mínimas para janelas excepcionalmente
 baixas na validação visual. Se não houver espaço físico para todas as regiões

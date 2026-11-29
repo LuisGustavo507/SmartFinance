@@ -23,6 +23,7 @@ export class AnnualOverviewPage implements OnInit {
   readonly money = money;
   readonly months = Array.from({ length: 12 }, (_, index) =>
     new Date(Date.UTC(2024, index, 1)).toLocaleDateString('pt-BR', { month: 'long', timeZone: 'UTC' }));
+  readonly horizontalOffset = signal(0);
   private requestId = 0;
 
   ngOnInit(): void {
@@ -36,9 +37,14 @@ export class AnnualOverviewPage implements OnInit {
     void this.load();
   }
 
+  onHorizontalScroll(event: Event): void {
+    this.horizontalOffset.set((event.target as HTMLElement).scrollLeft);
+  }
+
   async load(): Promise<void> {
     const request = ++this.requestId;
     const year = this.year();
+    this.horizontalOffset.set(0);
     this.overview.set(null);
     this.loading.set(true);
     this.failed.set(false);
