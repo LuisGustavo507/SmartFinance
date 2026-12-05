@@ -122,6 +122,12 @@ class EntryController {
         return ResponseEntity.noContent().build();
     }
 
+    @GetMapping("/recent")
+    List<Entry> recent(Authentication authentication) {
+        int ownerId = ((RegisteredUser) authentication.getPrincipal()).id();
+        return entries.recent(ownerId);
+    }
+
     @GetMapping
     List<Entry> list(@RequestParam @DateTimeFormat(pattern = "yyyy-MM") YearMonth month,
             @RequestParam(required = false) Integer entityId,

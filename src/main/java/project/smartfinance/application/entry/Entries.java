@@ -265,6 +265,11 @@ public class Entries {
         return store.listForOwnerAndMonth(ownerId, month.atDay(1), entityId);
     }
 
+    @Transactional(readOnly = true)
+    public List<Entry> recent(int ownerId) {
+        return store.listRecentRealized(ownerId, 10);
+    }
+
     private void requireEditableExpectedDate(LocalDate expectedOn) {
         if (YearMonth.from(expectedOn).isBefore(YearMonth.now(clock))) {
             throw new EntryExpectedDateException();

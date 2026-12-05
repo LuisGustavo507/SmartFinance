@@ -63,6 +63,14 @@ describe('App shell', () => {
     http.expectOne('/api/institutions').flush([]);
     await navigation;
     await new Promise(resolve => setTimeout(resolve, 0));
+    http.expectOne('/api/entries/recent').flush([]);
+    const annual = http.expectOne(request => request.url === '/api/annual-overview');
+    annual.flush({
+      year: Number(annual.request.params.get('year')), categories: [],
+      incomeTotals: Array(12).fill(0), expenseTotals: Array(12).fill(0),
+      results: Array(12).fill(0)
+    });
+    await new Promise(resolve => setTimeout(resolve, 0));
     fixture.detectChanges();
 
     const compiled = fixture.nativeElement as HTMLElement;
@@ -75,8 +83,9 @@ describe('App shell', () => {
     expect(nav?.querySelector('a[href="/relacao-anual"]')?.textContent).toContain('Relação Anual');
     expect(nav?.querySelector('a[href="/relatorios"]')).toBeNull();
     expect(compiled.querySelector('h1')?.textContent).toContain('Olá, Ana');
-    expect(compiled.textContent).toContain('Saldo estimado total');
-    expect(compiled.textContent).toMatch(/R\$\s1\.100,00/);
+    expect(compiled.textContent).toContain('Últimos lançamentos');
+    expect(compiled.textContent).toContain('Mês do resumo');
+    expect(compiled.textContent).toMatch(/R\$\s0,00/);
     http.verify();
   });
 });

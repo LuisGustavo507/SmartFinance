@@ -314,6 +314,10 @@ export class Api {
     });
   }
 
+  recentEntries(): Observable<Entry[]> {
+    return this.http.get<Entry[]>('/api/entries/recent');
+  }
+
   createEntry(walletId: number, categoryId: number, description: string,
     amount: number, occurredOn: string, entityId: number | null,
     necessity: Necessity | null, newEntityName: string | null): Observable<Entry> {

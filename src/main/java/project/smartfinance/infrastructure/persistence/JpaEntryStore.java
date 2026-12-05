@@ -132,6 +132,26 @@ class JpaEntryStore implements EntryStore {
     }
 
     @Override
+    public List<Entry> listRecentRealized(int ownerUserId, int limit) {
+        return entityManager.createQuery("""
+                select l, c.natureza, e.nome
+                from LancamentoFinanceiro l
+                join Categoria c
+                    on c.id = l.categoriaId and c.ownerUserId = l.ownerUserId
+                left join Entidade e
+                    on e.id = l.entidadeId and e.ownerUserId = l.ownerUserId
+                where l.ownerUserId = :ownerId and l.status = 'EFETIVADO'
+                order by coalesce(l.efetivadoEm, l.criadoEm) desc, l.id desc
+                """, Object[].class)
+                .setParameter("ownerId", ownerUserId)
+                .setMaxResults(limit)
+                .getResultStream()
+                .map(row -> toDomain((LancamentoFinanceiro) row[0],
+                        Kind.valueOf((String) row[1]), (String) row[2]))
+                .toList();
+    }
+
+    @Override
     public List<Entry> listForOwnerAndSeries(int ownerUserId, int seriesId) {
         return entityManager.createQuery("""
                 select l, c.natureza, e.nome

@@ -47,6 +47,20 @@ describe('EntriesPage', () => {
     expect(loadEntries).toHaveBeenCalled();
   });
 
+  it('does not change the home month when changing the entry month', () => {
+    const fixture = TestBed.createComponent(EntriesPage);
+    const store = TestBed.inject(FinanceStore);
+    store.selectedMonth = '2026-11';
+    store.homeMonth = '2025-04';
+    vi.spyOn(store, 'loadEntries').mockResolvedValue();
+    fixture.detectChanges();
+
+    const page = fixture.nativeElement as HTMLElement;
+    (page.querySelector('.entries-month-filter button[aria-label^="Mês seguinte"]') as HTMLButtonElement).click();
+    expect(store.selectedMonth).toBe('2026-12');
+    expect(store.homeMonth).toBe('2025-04');
+  });
+
   it('keeps the list compact and offers actions in details only for an open month', async () => {
     const fixture = TestBed.createComponent(EntriesPage);
     const store = TestBed.inject(FinanceStore);

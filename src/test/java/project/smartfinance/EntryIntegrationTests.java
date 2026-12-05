@@ -510,6 +510,70 @@ class EntryIntegrationTests {
     }
 
     @Test
+    void listsTheTenMostRecentRealizedEntriesByEffectiveMoment() throws Exception {
+        Cookie csrf = csrf();
+        int ownerId = register(csrf, "entry-recent@example.test");
+        int otherId = register(csrf, "entry-recent-other@example.test");
+        Cookie owner = login(csrf, "entry-recent@example.test");
+        Cookie other = login(csrf, "entry-recent-other@example.test");
+        int wallet = wallet(csrf, owner, "Carteira recentes");
+        int expense = category(csrf, owner, "Despesas recentes", "DESPESA");
+        int income = category(csrf, owner, "Receitas recentes", "RECEITA");
+        int otherWallet = wallet(csrf, other, "Carteira alheia");
+        int otherExpense = category(csrf, other, "Despesa alheia", "DESPESA");
+
+        for (int day = 1; day <= 12; day++) {
+            boolean isIncome = day % 2 == 0;
+            MvcResult created = mvc.perform(entry(csrf, owner, wallet,
+                            isIncome ? income : expense, "Recente %02d".formatted(day),
+                            "10.00", "2026-01-%02d".formatted(day),
+                            isIncome ? null : "NECESSARIA"))
+                    .andExpect(status().isCreated()).andReturn();
+            jdbc.update("""
+                    UPDATE lancamento_financeiro SET efetivado_em = ?::timestamptz
+                    WHERE id = ?
+                    """, "2026-01-%02dT12:00:00Z".formatted(day), id(created));
+        }
+        mvc.perform(post("/api/entries/planned").cookie(csrf, owner)
+                        .header("X-XSRF-TOKEN", csrf.getValue())
+                        .contentType("application/json")
+                        .content("""
+                                {"walletId":%d,"categoryId":%d,"description":"Previsto",
+                                 "amount":30,"expectedOn":"2099-01-10","necessity":"NEUTRA"}
+                                """.formatted(wallet, expense)))
+                .andExpect(status().isCreated());
+        String today = LocalDate.now(java.time.ZoneId.of("America/Sao_Paulo")).toString();
+        MvcResult cancelled = mvc.perform(entry(csrf, owner, wallet, expense,
+                        "Cancelado", "15.00", today, "NECESSARIA"))
+                .andExpect(status().isCreated()).andReturn();
+        mvc.perform(post("/api/entries/{id}/cancel", id(cancelled)).cookie(csrf, owner)
+                        .header("X-XSRF-TOKEN", csrf.getValue()))
+                .andExpect(status().isNoContent());
+        mvc.perform(entry(csrf, other, otherWallet, otherExpense, "Lançamento alheio",
+                        "20.00", "2026-01-20", "NECESSARIA"))
+                .andExpect(status().isCreated());
+
+        mvc.perform(get("/api/entries/recent").cookie(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(10))
+                .andExpect(jsonPath("$[0].description").value("Recente 12"))
+                .andExpect(jsonPath("$[1].description").value("Recente 11"))
+                .andExpect(jsonPath("$[9].description").value("Recente 03"))
+                .andExpect(jsonPath("$[*].description",
+                        org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem("Previsto"))))
+                .andExpect(jsonPath("$[*].description",
+                        org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem("Cancelado"))));
+        mvc.perform(get("/api/entries/recent").cookie(other))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].description").value("Lançamento alheio"));
+        mvc.perform(get("/api/entries/recent"))
+                .andExpect(status().isUnauthorized());
+        assertThat(ownerId).isPositive();
+        assertThat(otherId).isPositive();
+    }
+
+    @Test
     void rejectsCrossOwnerInactiveReferencesInvalidDatesMoneyAndMissingCsrf()
             throws Exception {
         Cookie csrf = csrf();

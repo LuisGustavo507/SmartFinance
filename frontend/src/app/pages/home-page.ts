@@ -1,24 +1,43 @@
-import { Component, inject } from '@angular/core';
+import { Component, computed, inject, OnInit } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
 import { CardModule } from 'primeng/card';
 import { FinanceStore } from '../finance-store';
 import { money, monthLabel, shortDate } from '../format';
+import { MonthNavigation } from '../month-navigation';
 
 @Component({
   selector: 'app-home-page',
-  imports: [RouterLink, ButtonModule, CardModule],
+  imports: [RouterLink, ButtonModule, CardModule, MonthNavigation],
   templateUrl: './home-page.html',
   styleUrl: './home-page.css'
 })
-export class HomePage {
+export class HomePage implements OnInit {
   readonly store = inject(FinanceStore);
   readonly money = money;
   readonly monthLabel = monthLabel;
   readonly shortDate = shortDate;
+  readonly monthSummary = computed(() => {
+    const overview = this.store.homeOverview();
+    if (!overview) return null;
+    const index = Number(this.store.homeMonth.slice(5, 7)) - 1;
+    return {
+      income: overview.incomeTotals[index] ?? 0,
+      expenses: overview.expenseTotals[index] ?? 0,
+      result: overview.results[index] ?? 0
+    };
+  });
 
-  activeWalletsLabel(): string {
-    const count = this.store.activeWallets().length;
-    return count === 1 ? '1 carteira ativa' : `${count} carteiras ativas`;
+  ngOnInit(): void {
+    void this.store.loadHome();
+  }
+
+  changeHomeMonth(month: string): void {
+    this.store.homeMonth = month;
+    void this.store.loadHome();
+  }
+
+  walletName(id: number): string {
+    return this.store.wallets().find(wallet => wallet.id === id)?.name ?? `Carteira ${id}`;
   }
 }

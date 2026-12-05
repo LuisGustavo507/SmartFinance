@@ -44,6 +44,7 @@ mais amplo; este README descreve o que o código faz e como executá-lo.
 | `POST /api/entries/{id}/cancel` | Cancela lançamento `PREVISTO` ou `EFETIVADO` próprio do mês atual ou futuro → `204`; cancelado ou mês encerrado → `409` |
 | `PUT /api/entries/{id}/entity` | `{ "entityId": 5 }` ou `{ "entityId": null }` → corrige **somente** a entidade do lançamento, inclusive já efetivado, enquanto seu mês estiver aberto; encerrado → `409`; alheio/inexistente → `404` |
 | `GET /api/entries?month=YYYY-MM[&entityId=ID]` | Realizados e previstos do usuário no mês de referência; exclui cancelados |
+| `GET /api/entries/recent` | Até 10 lançamentos `EFETIVADO` do usuário, do mais recente para o mais antigo por `efetivado_em` (com `criado_em` como reserva); exclui previstos e cancelados |
 | `POST /api/payables` | `{ "categoryId", "entityId"?, "description"?, "necessity", "amount", "dueOn" }` → `201`; obrigação sem conta pagadora e sem débito no saldo |
 | `POST /api/payables/series` | Dados de obrigação mais `totalOccurrences` (1 a 120) → `201` com todas as ocorrências; datas mensais e criação atômica |
 | `GET /api/payables/series/{seriesId}` | Série completa do usuário, inclusive quitadas e canceladas; alheia/inexistente → `404` |
@@ -594,7 +595,7 @@ O app é mobile-first e usa rotas com carregamento sob demanda:
 | Rota | Conteúdo |
 |---|---|
 | `/login` | Cadastro e login; usuário autenticado é redirecionado para a home |
-| `/` | Home com saldo total, resumo separado em efetivado e previsto/a pagar, resultado projetado, últimos lançamentos e atalhos |
+| `/` | Home com os 10 lançamentos efetivados mais recentes e o resumo do mês selecionado (receitas, despesas e resultado) no mesmo critério da Relação Anual |
 | `/carteiras` | Cadastro, renomeação e saldo estimado de cada carteira |
 | `/lancamentos` | Registro e lista por mês, previsões, séries finitas e detalhes/edição em modal |
 | `/cartoes` | Cadastro, edição e ativação de cartões |
@@ -616,13 +617,15 @@ cria séries mensais finitas e consulta suas ocorrências, cadastra cartões de
 crédito, registra compras no cartão à vista ou parceladas em Lançamentos, acompanha
 as faturas por cartão e mês em Faturas e paga as faturas fechadas,
 cria/lista transferências por
-mês UTC. A home separa receitas, despesas e resultado **efetivados** de
-receitas e despesas **previstas**, com contas a pagar pendentes como linha
-separada no grupo “Previsto / a pagar”. O subtotal deste grupo inclui as
-contas pendentes; o resultado projetado soma esse subtotal ao efetivado.
-Créditos de estorno ficam à parte. Em `/lancamentos`, a seleção do mês e a
-lista não exibem filtro por entidade nem resumo duplicado: clicar em uma linha
-abre detalhes, edição e alteração da entidade quando o mês está aberto.
+mês UTC. A home mostra os 10 lançamentos efetivados mais recentes, ordenados
+por `efetivado_em`, com data efetiva, descrição, conta financeira, entidade e
+valor, além do resumo do mês selecionado: receitas, despesas e resultado. Esse
+resumo reutiliza a Relação Anual, portanto inclui receitas previstas, despesas
+de cartão e contas a pagar quitadas no mês do pagamento. O mês da home é
+independente do mês de `/lancamentos`: mudar um não altera o outro. Em
+`/lancamentos`, a seleção do mês e a lista não exibem filtro por entidade nem
+resumo duplicado: clicar em uma linha abre detalhes, edição e alteração da
+entidade quando o mês está aberto.
 Na Relação Anual, o filtro de meses permanece ao mudar de página ou ano
 e depois de reabrir o navegador no mesmo dispositivo. Sem seleção salva,
 os doze meses aparecem; **Todos os meses** apaga a preferência. Somente

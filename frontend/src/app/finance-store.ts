@@ -3,7 +3,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { ActionConfirmation } from './action-confirmation';
 import { money } from './format';
-import { Api, CardInstallment, CardPurchase, CardStatement, Category, CategoryKind, Counterparty, CreditCard, Entry, Institution, MonthlySummary, Necessity, Profile, ReversalCredit, Transfer, Wallet, WalletType } from './api';
+import { Api, AnnualOverview, CardInstallment, CardPurchase, CardStatement, Category, CategoryKind, Counterparty, CreditCard, Entry, Institution, MonthlySummary, Necessity, Profile, ReversalCredit, Transfer, Wallet, WalletType } from './api';
 
 @Injectable({ providedIn: 'root' })
 export class FinanceStore {
@@ -15,6 +15,10 @@ export class FinanceStore {
   readonly categories = signal<Category[]>([]);
   readonly counterparties = signal<Counterparty[]>([]);
   readonly entries = signal<Entry[]>([]);
+  readonly recentEntries = signal<Entry[]>([]);
+  readonly homeOverview = signal<AnnualOverview | null>(null);
+  readonly homeLoading = signal(false);
+  readonly homeLoadFailed = signal(false);
   readonly selectedSeries = signal<Entry[]>([]);
   readonly selectedSeriesId = signal<number | null>(null);
   readonly editingEntryId = signal<number | null>(null);
@@ -30,6 +34,7 @@ export class FinanceStore {
   readonly transfersLoading = signal(false);
   readonly transfersLoadFailed = signal(false);
   private entriesRequest = 0;
+  private homeRequest = 0;
   private cardsRequest = 0;
   private transfersRequest = 0;
   readonly busy = signal(false);
@@ -113,6 +118,7 @@ export class FinanceStore {
     return date.toISOString().slice(0, 10);
   })();
   selectedMonth = this.entryDate.slice(0, 7);
+  homeMonth = this.entryDate.slice(0, 7);
   initialBalance: number | null = 0;
   initialBalanceDate = new Date().toISOString().slice(0, 10);
   transferSourceId: number | null = null;
@@ -892,6 +898,32 @@ export class FinanceStore {
     this.selectedSeries.set([]);
   }
 
+  async loadHome(): Promise<void> {
+    this.error.set('');
+    const requestId = ++this.homeRequest;
+    this.homeLoading.set(true);
+    this.homeLoadFailed.set(false);
+    try {
+      const month = this.homeMonth;
+      const year = Number(month.slice(0, 4));
+      const [recent, overview] = await Promise.all([
+        firstValueFrom(this.api.recentEntries()),
+        firstValueFrom(this.api.annualOverview(year))
+      ]);
+      if (requestId === this.homeRequest) {
+        this.recentEntries.set(recent);
+        this.homeOverview.set(overview);
+      }
+    } catch (error) {
+      if (requestId === this.homeRequest) {
+        this.homeLoadFailed.set(true);
+        this.error.set(this.message(error, 'Não foi possível carregar a página inicial.'));
+      }
+    } finally {
+      if (requestId === this.homeRequest) this.homeLoading.set(false);
+    }
+  }
+
   async loadEntries(): Promise<void> {
     this.error.set('');
     const requestId = ++this.entriesRequest;
@@ -1226,6 +1258,8 @@ export class FinanceStore {
       this.categories.set([]);
       this.counterparties.set([]);
       this.entries.set([]);
+      this.recentEntries.set([]);
+      this.homeOverview.set(null);
       this.selectedSeries.set([]);
       this.selectedSeriesId.set(null);
       this.monthlySummary.set(null);

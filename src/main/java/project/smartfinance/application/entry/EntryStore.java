@@ -26,6 +26,8 @@ public interface EntryStore {
     List<Entry> listForOwnerAndMonth(int ownerUserId, LocalDate firstDayOfMonth,
             Integer entityId);
 
+    List<Entry> listRecentRealized(int ownerUserId, int limit);
+
     List<Entry> listForOwnerAndSeries(int ownerUserId, int seriesId);
 
     Optional<Entry> findForOwner(int ownerUserId, int id);
