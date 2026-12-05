@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { ComponentFixture } from '@angular/core/testing';
 import { EntriesPage } from './pages/entries-page';
 import { FinanceStore } from './finance-store';
 import { vi } from 'vitest';
@@ -17,6 +18,34 @@ const entry = {
   seriesId: 8, occurrenceNumber: 1, totalOccurrences: 3, necessity: null
 };
 
+const plainEntry = {
+  ...entry, id: 11, seriesId: null, occurrenceNumber: null, totalOccurrences: null
+};
+
+const wallet = {
+  id: 3, ownerUserId: 1, name: 'Conta corrente', initialBalance: 0,
+  estimatedBalance: 0, initialBalanceDate: '2026-01-01', active: true,
+  type: 'CARTEIRA_DINHEIRO' as const, institutionName: null
+};
+
+async function openCreate(fixture: ComponentFixture<EntriesPage>): Promise<HTMLElement> {
+  fixture.detectChanges();
+  (fixture.nativeElement.querySelector('#entry-create-trigger button') as HTMLButtonElement).click();
+  fixture.detectChanges();
+  await fixture.whenStable();
+  fixture.detectChanges();
+  return document.querySelector('.p-dialog') as HTMLElement;
+}
+
+async function openFirstEntry(fixture: ComponentFixture<EntriesPage>): Promise<HTMLElement> {
+  fixture.detectChanges();
+  (fixture.nativeElement.querySelector('#entry-list .entry-row-trigger') as HTMLButtonElement).click();
+  fixture.detectChanges();
+  await fixture.whenStable();
+  fixture.detectChanges();
+  return document.querySelector('.p-dialog') as HTMLElement;
+}
+
 describe('EntriesPage', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
@@ -25,7 +54,7 @@ describe('EntriesPage', () => {
     }).compileComponents();
   });
 
-  it('places the compact month picker beside the list heading and changes the selected month', () => {
+  it('places the compact month picker and the create action beside the list heading', () => {
     const fixture = TestBed.createComponent(EntriesPage);
     const store = TestBed.inject(FinanceStore);
     store.selectedMonth = '2026-11';
@@ -41,6 +70,7 @@ describe('EntriesPage', () => {
     expect(filter.getAttribute('aria-label')).toBe('Mês de referência');
     expect(filter.querySelector('.month-navigation.compact')).not.toBeNull();
     expect(filter.querySelector('#entry-month')).not.toBeNull();
+    expect(heading.querySelector('#entry-create-trigger')?.textContent).toContain('Registrar lançamento');
 
     (filter.querySelector('button[aria-label^="Mês seguinte"]') as HTMLButtonElement).click();
     expect(store.selectedMonth).toBe('2026-12');
@@ -61,76 +91,83 @@ describe('EntriesPage', () => {
     expect(store.homeMonth).toBe('2025-04');
   });
 
-  it('keeps the list compact and offers actions in details only for an open month', async () => {
+  it('opens the edit form directly from the list and shows the wallet instead of necessity', async () => {
     const fixture = TestBed.createComponent(EntriesPage);
     const store = TestBed.inject(FinanceStore);
     const today = store.currentBusinessDate();
-    const previous = new Date(`${today.slice(0, 7)}-01T12:00:00Z`);
-    previous.setUTCDate(0);
     store.selectedMonth = today.slice(0, 7);
-    store.entries.set([
-      { ...entry, id: 21, status: 'EFETIVADO', description: 'Compra atual',
-        occurredOn: today, expectedOn: null, referenceMonth: `${today.slice(0, 7)}-01`,
-        seriesId: null },
-      { ...entry, id: 22, status: 'EFETIVADO', description: 'Compra antiga',
-        occurredOn: previous.toISOString().slice(0, 10), expectedOn: null,
-        referenceMonth: `${previous.toISOString().slice(0, 7)}-01`, seriesId: null }
-    ]);
+    store.wallets.set([wallet]);
+    store.entries.set([{
+      ...plainEntry, id: 21, status: 'EFETIVADO', description: 'Compra atual',
+      occurredOn: today, expectedOn: null, referenceMonth: `${today.slice(0, 7)}-01`
+    }]);
     fixture.detectChanges();
-    const rows = [...(fixture.nativeElement as HTMLElement)
-      .querySelectorAll('.simple-list li')];
-    const current = rows.find(row => row.textContent?.includes('Compra atual'))!;
-    const closed = rows.find(row => row.textContent?.includes('Compra antiga'))!;
-    expect(current.textContent).not.toContain('Editar');
-    expect(current.textContent).not.toContain('Cancelar');
-    (current.querySelector('.entry-row-trigger') as HTMLButtonElement).click();
-    fixture.detectChanges();
-    await fixture.whenStable();
-    fixture.detectChanges();
-    expect(document.querySelector('.p-dialog')?.textContent).toContain('Editar');
-    expect(document.querySelector('.p-dialog')?.textContent).toContain('Cancelar lançamento');
-    expect(closed.textContent).not.toContain('Editar');
+
+    const page = fixture.nativeElement as HTMLElement;
+    const list = page.querySelector('#entry-list') as HTMLElement;
+    expect(list.textContent).toContain('Conta corrente');
+    expect(list.textContent).not.toContain('Não classificada');
+
+    const dialog = await openFirstEntry(fixture);
+    expect(dialog.textContent).toContain('Editar lançamento');
+    expect(dialog.querySelector('#edit-wallet')).not.toBeNull();
+    expect(dialog.querySelector('#edit-description')).not.toBeNull();
+    expect(dialog.textContent).toContain('Cancelar lançamento');
+    expect(dialog.textContent).not.toContain('Alterar entidade');
   });
 
-  it('shows closed-month details without actions', async () => {
+  it('opens a read-only modal for a closed month', async () => {
     const fixture = TestBed.createComponent(EntriesPage);
     const store = TestBed.inject(FinanceStore);
     const previous = new Date(`${store.currentBusinessDate().slice(0, 7)}-01T12:00:00Z`);
     previous.setUTCDate(0);
-    store.entries.set([{ ...entry, id: 22, status: 'EFETIVADO', description: 'Compra antiga',
+    store.entries.set([{
+      ...plainEntry, id: 22, status: 'EFETIVADO', description: 'Compra antiga',
       occurredOn: previous.toISOString().slice(0, 10), expectedOn: null,
-      referenceMonth: `${previous.toISOString().slice(0, 7)}-01`, seriesId: null }]);
-    fixture.detectChanges();
-    (fixture.nativeElement.querySelector('#entry-list .entry-row-trigger') as HTMLButtonElement).click();
-    fixture.detectChanges();
-    await fixture.whenStable();
-    fixture.detectChanges();
-    expect(document.querySelector('.p-dialog')?.textContent).toContain('mês deste lançamento já foi encerrado');
-    expect(document.querySelector('.p-dialog')?.textContent).not.toContain('Cancelar lançamento');
+      referenceMonth: `${previous.toISOString().slice(0, 7)}-01`
+    }]);
+
+    const dialog = await openFirstEntry(fixture);
+    expect(dialog.textContent).toContain('mês deste lançamento já foi encerrado');
+    expect(dialog.textContent).not.toContain('Cancelar lançamento');
+    expect((dialog.querySelector('#edit-wallet') as HTMLSelectElement).disabled).toBe(true);
+    expect((dialog.querySelector('#edit-description') as HTMLInputElement).disabled).toBe(true);
+    expect((dialog.querySelector('#edit-amount') as HTMLInputElement).disabled).toBe(true);
+    expect((dialog.querySelector('#edit-expected-on') as HTMLInputElement).disabled).toBe(true);
+    expect(dialog.textContent).toContain('Fechar');
   });
 
-  it('shows business validation beside the edit date as a warning, not a red failure', async () => {
+  it('shows linked inactive wallet and category in a read-only modal', async () => {
     const fixture = TestBed.createComponent(EntriesPage);
     const store = TestBed.inject(FinanceStore);
-    store.entries.set([entry]);
-    fixture.detectChanges();
-    (fixture.nativeElement.querySelector('#entry-list .entry-row-trigger') as HTMLButtonElement).click();
-    fixture.detectChanges();
-    await fixture.whenStable();
-    const edit = [...document.querySelectorAll('.p-dialog button')]
-      .find(button => button.textContent?.trim() === 'Editar') as HTMLButtonElement;
-    edit.click();
-    fixture.detectChanges();
+    store.wallets.set([{ ...wallet, active: false }]);
+    store.categories.set([
+      { id: 4, ownerUserId: 1, name: 'Mercado antigo', kind: 'DESPESA', active: false }
+    ]);
+    store.entries.set([{ ...plainEntry, referenceMonth: '2020-01-01' }]);
+    const dialog = await openFirstEntry(fixture);
+    expect((dialog.querySelector('#edit-wallet') as HTMLSelectElement).selectedOptions[0].textContent)
+      .toContain('Conta corrente (inativa)');
+    expect((dialog.querySelector('#edit-category') as HTMLSelectElement).selectedOptions[0].textContent)
+      .toContain('Mercado antigo (Despesa) (inativa)');
+  });
+
+  it('shows business validation beside the edit fields as a warning, not a red failure', async () => {
+    const fixture = TestBed.createComponent(EntriesPage);
+    const store = TestBed.inject(FinanceStore);
+    store.entries.set([plainEntry]);
+
+    const dialog = await openFirstEntry(fixture);
     store.editWarning.set('A data prevista na edição deve ser do mês atual ou posterior.');
     fixture.detectChanges();
-    const warning = document.querySelector('.p-dialog .entry-warning') as HTMLElement;
+    const warning = dialog.querySelector('.entry-warning') as HTMLElement;
     expect(warning.textContent).toContain('mês atual');
     expect(warning.getAttribute('role')).toBe('alert');
-    expect(document.querySelector('.p-dialog .alert')).toBeNull();
+    expect(dialog.querySelector('.alert')).toBeNull();
     expect(store.editExpectedOn).toBe('2099-01-31');
   });
 
-  it('shows only card-specific fields for a credit-card purchase', async () => {
+  it('shows only card-specific fields for a credit-card purchase in the create modal', async () => {
     const fixture = TestBed.createComponent(EntriesPage);
     const store = TestBed.inject(FinanceStore);
     store.entryPaymentMethod = 'card';
@@ -141,18 +178,16 @@ describe('EntriesPage', () => {
       { id: 4, ownerUserId: 1, name: 'Mercado', kind: 'DESPESA', active: true },
       { id: 5, ownerUserId: 1, name: 'Salário', kind: 'RECEITA', active: true }
     ]);
-    fixture.detectChanges();
-    await fixture.whenStable();
-    fixture.detectChanges();
-    const page = fixture.nativeElement as HTMLElement;
-    expect(page.querySelector('#entry-wallet')).toBeNull();
-    expect(page.querySelector('#entry-mode')).toBeNull();
-    expect(page.querySelector('#purchase-card option')?.textContent).toContain('Selecione');
-    expect(page.textContent).toContain('Cartão Gold (Banco Teste)');
-    expect(page.textContent).toContain('Valor total da compra');
-    expect(page.textContent).toContain('Parcelas (1 a 120)');
-    expect(page.querySelector('#entry-description')?.hasAttribute('required')).toBe(false);
-    expect(page.textContent).not.toContain('Salário (Receita)');
+
+    const dialog = await openCreate(fixture);
+    expect(dialog.querySelector('#entry-wallet')).toBeNull();
+    expect(dialog.querySelector('#entry-mode')).toBeNull();
+    expect(dialog.querySelector('#purchase-card option')?.textContent).toContain('Selecione');
+    expect(dialog.textContent).toContain('Cartão Gold (Banco Teste)');
+    expect(dialog.textContent).toContain('Valor total da compra');
+    expect(dialog.textContent).toContain('Parcelas (1 a 120)');
+    expect(dialog.querySelector('#entry-description')?.hasAttribute('required')).toBe(false);
+    expect(dialog.textContent).not.toContain('Salário (Receita)');
   });
 
   it('labels installment amounts and previews the total without changing the typed value', async () => {
@@ -160,165 +195,182 @@ describe('EntriesPage', () => {
     const store = TestBed.inject(FinanceStore);
     store.entryPaymentMethod = 'card';
     store.purchaseInstallments = 3;
-    fixture.detectChanges();
-    await fixture.whenStable();
-    const page = fixture.nativeElement as HTMLElement;
-    const mode = page.querySelector('#purchase-amount-mode') as HTMLSelectElement;
+
+    const dialog = await openCreate(fixture);
+    const mode = dialog.querySelector('#purchase-amount-mode') as HTMLSelectElement;
     expect(mode.value).toBe('total');
     mode.value = 'installment';
     mode.dispatchEvent(new Event('change'));
     fixture.detectChanges();
-    expect(page.textContent).toContain('Data da primeira parcela a registrar');
-    expect(page.textContent).toContain('Parcelas a registrar');
-    expect(page.textContent).toContain('Parcelas anteriores não serão lançadas');
+    expect(dialog.textContent).toContain('Data da primeira parcela a registrar');
+    expect(dialog.textContent).toContain('Parcelas a registrar');
+    expect(dialog.textContent).toContain('Parcelas anteriores não serão lançadas');
 
-    const amount = page.querySelector('#entry-amount') as HTMLInputElement;
+    const amount = dialog.querySelector('#entry-amount') as HTMLInputElement;
     amount.value = '5000';
     amount.dispatchEvent(new Event('input'));
     fixture.detectChanges();
     expect(store.entryAmount).toBe(50);
-    expect(page.textContent).toMatch(/3 parcelas de R\$\s50,00/);
-    expect(page.textContent).toMatch(/total a registrar: R\$\s150,00/);
-    expect(page.textContent).toContain('1/3');
+    expect(dialog.textContent).toMatch(/3 parcelas de R\$\s50,00/);
+    expect(dialog.textContent).toMatch(/total a registrar: R\$\s150,00/);
+    expect(dialog.textContent).toContain('1/3');
 
     mode.value = 'total';
     mode.dispatchEvent(new Event('change'));
     fixture.detectChanges();
     expect(store.entryAmount).toBe(50);
-    expect(page.textContent).toMatch(/R\$\s50,00 serão divididos em 3 parcelas/);
-    expect(page.textContent).toContain('Data da compra');
+    expect(dialog.textContent).toMatch(/R\$\s50,00 serão divididos em 3 parcelas/);
+    expect(dialog.textContent).toContain('Data da compra');
   });
 
-  it('keeps only the month and list and opens series and editing from details', async () => {
+  it('closes the create modal and shows the success notice at the top of the list', async () => {
+    const fixture = TestBed.createComponent(EntriesPage);
+    const store = TestBed.inject(FinanceStore);
+    vi.spyOn(store, 'createEntry').mockImplementation(async () => {
+      store.notice.set('Lançamento registrado.');
+      return true;
+    });
+    await openCreate(fixture);
+
+    await fixture.componentInstance.submit();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.createOpen()).toBe(false);
+    expect(fixture.componentInstance.entryActionNotice).toBe('Lançamento registrado.');
+    expect((fixture.nativeElement as HTMLElement).querySelector('#entry-list .notice')?.textContent)
+      .toContain('Lançamento registrado.');
+  });
+
+  it('keeps the create modal open with entered data when validation fails', async () => {
+    const fixture = TestBed.createComponent(EntriesPage);
+    const store = TestBed.inject(FinanceStore);
+    const dialog = await openCreate(fixture);
+    const description = dialog.querySelector('#entry-description') as HTMLInputElement;
+    description.value = 'Compra a corrigir';
+    description.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    await fixture.componentInstance.submit();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.createOpen()).toBe(true);
+    expect((dialog.querySelector('#entry-description') as HTMLInputElement).value)
+      .toBe('Compra a corrigir');
+    expect(dialog.textContent).toContain('Informe carteira, categoria, valor e data');
+    expect(store.notice()).toBe('');
+  });
+
+  it('closes after a successful edit and confirms it at the top of the list', async () => {
+    const fixture = TestBed.createComponent(EntriesPage);
+    const store = TestBed.inject(FinanceStore);
+    store.entries.set([plainEntry]);
+    vi.spyOn(TestBed.inject(ActionConfirmation), 'ask').mockResolvedValue(true);
+    vi.spyOn(store, 'saveEntryEdit').mockImplementation(async () => {
+      store.editingEntryId.set(null);
+      store.notice.set('Lançamento atualizado.');
+    });
+    const dialog = await openFirstEntry(fixture);
+    await fixture.componentInstance.saveEdit('single');
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.editOpen()).toBe(false);
+    expect(dialog.querySelector('#edit-description')).toBeNull();
+    expect((fixture.nativeElement as HTMLElement).querySelector('#entry-list .notice')?.textContent)
+      .toContain('Lançamento atualizado.');
+  });
+
+  it('offers the series occurrence combo and a read-only series section inside the edit modal', async () => {
     const fixture = TestBed.createComponent(EntriesPage);
     const store = TestBed.inject(FinanceStore);
     store.selectedMonth = '2099-01';
-    store.wallets.set([{ id: 3, ownerUserId: 1, name: 'Dinheiro', initialBalance: 0,
-      estimatedBalance: 0, initialBalanceDate: '2026-01-01', active: true, type: 'CARTEIRA_DINHEIRO' as const, institutionName: null }]);
+    store.wallets.set([wallet]);
     store.categories.set([{ id: 4, ownerUserId: 1, name: 'Aluguel', kind: 'DESPESA', active: true }]);
-    store.entryCategoryId = 4;
     store.entries.set([entry]);
-    store.monthlySummary.set({
-      month: '2099-01-01', realizedIncome: 0, realizedExpenses: 0, realizedResult: 0,
-      plannedIncome: 0, plannedExpenses: 40, projectedResult: -40,
-      necessityTotals: [
-        { necessity: 'NECESSARIA', realizedExpenses: 0, plannedExpenses: 40 },
-        { necessity: null, realizedExpenses: 5, plannedExpenses: 0 }
-      ],
-      categoryTotals: [
-        { categoryId: 4, categoryName: 'Aluguel', kind: 'DESPESA',
-          realizedIncome: 0, realizedExpenses: 10, plannedIncome: 0, plannedExpenses: 40 },
-        { categoryId: 9, categoryName: 'Salário', kind: 'RECEITA',
-          realizedIncome: 90, realizedExpenses: 0, plannedIncome: 0, plannedExpenses: 0 }
-      ]
-    });
-    fixture.detectChanges();
-
-    const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.querySelector('h1')?.textContent).toContain('Lançamentos');
-    expect(compiled.querySelectorAll('#entry-mode option')).toHaveLength(3);
-    expect(compiled.textContent).toContain('série 1/3');
-    expect(compiled.textContent).toContain('Não classificada');
-    expect(compiled.textContent).not.toContain('Despesas por necessidade');
-    expect(compiled.textContent).not.toContain('Por categoria');
-    expect(compiled.querySelector('#entity-filter')).toBeNull();
-    expect(compiled.textContent).toContain('Aluguel');
-    expect(compiled.querySelector('#entry-necessity')).not.toBeNull();
-    expect(compiled.textContent).not.toContain('Resumo de janeiro de 2099');
-    expect(compiled.textContent).toMatch(/R\$\s40,00/);
-
     const occurrences = [
       entry,
       { ...entry, id: 12, status: 'CANCELADO' as const, occurrenceNumber: 2,
         expectedOn: '2099-02-28', referenceMonth: '2099-02-01' }
     ];
     const fetchSeries = vi.spyOn(store, 'fetchSeries').mockResolvedValue(occurrences);
-    (compiled.querySelector('#entry-list .entry-row-trigger') as HTMLButtonElement).click();
-    fixture.detectChanges();
-    await fixture.whenStable();
-    fixture.detectChanges();
-    const button = [...document.querySelectorAll('.p-dialog button')]
-      .find(candidate => candidate.textContent?.includes('Ver série')) as HTMLButtonElement;
-    button.click();
-    expect(fetchSeries).toHaveBeenCalledWith(8);
-    await fixture.whenStable();
-    fixture.detectChanges();
 
-    const dialog = document.querySelector('.p-dialog') as HTMLElement;
+    const dialog = await openFirstEntry(fixture);
+    expect(fetchSeries).toHaveBeenCalledWith(8);
+    const combo = dialog.querySelector('#edit-occurrence') as HTMLSelectElement;
+    expect(combo).not.toBeNull();
+    expect(combo.options.length).toBe(2);
+
+    const showSeries = [...dialog.querySelectorAll('button')]
+      .find(candidate => candidate.textContent?.trim() === 'Ver série') as HTMLButtonElement;
+    expect(showSeries).toBeTruthy();
+    showSeries.click();
+    fixture.detectChanges();
     expect(dialog.textContent).toContain('Série 8');
     expect(dialog.textContent).toContain('2 ocorrências geradas');
     expect(dialog.textContent).toContain('CANCELADO');
-    expect(compiled.querySelector('#series-details')).toBeNull();
     expect(dialog.querySelector('.modal-series-list')).not.toBeNull();
-    (dialog.querySelector('.modal-series-list .entry-row-trigger') as HTMLButtonElement).click();
+    expect(dialog.querySelector('.series-row.current')).not.toBeNull();
+  });
+
+  it('loads the chosen occurrence into the edit form', async () => {
+    const fixture = TestBed.createComponent(EntriesPage);
+    const store = TestBed.inject(FinanceStore);
+    store.entries.set([entry]);
+    const occurrences = [
+      entry,
+      { ...entry, id: 12, occurrenceNumber: 2, description: 'Aluguel reajustado',
+        expectedOn: '2099-02-28', referenceMonth: '2099-02-01' }
+    ];
+    vi.spyOn(store, 'fetchSeries').mockResolvedValue(occurrences);
+
+    const dialog = await openFirstEntry(fixture);
+    const combo = dialog.querySelector('#edit-occurrence') as HTMLSelectElement;
+    combo.selectedIndex = 1;
+    combo.dispatchEvent(new Event('change'));
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(dialog.textContent).toContain('Voltar à série');
-    const edit = [...document.querySelectorAll('.p-dialog button')]
-      .find(candidate => candidate.textContent?.trim() === 'Editar') as HTMLButtonElement;
-    edit.click();
+
+    expect(store.editingEntryId()).toBe(12);
+    expect(store.editExpectedOn).toBe('2099-02-28');
+    expect((dialog.querySelector('#edit-description') as HTMLInputElement).value).toBe('Aluguel reajustado');
+  });
+
+  it('preserves unsaved changes when switching occurrences is declined', async () => {
+    const fixture = TestBed.createComponent(EntriesPage);
+    const store = TestBed.inject(FinanceStore);
+    store.entries.set([entry]);
+    vi.spyOn(store, 'fetchSeries').mockResolvedValue([
+      entry, { ...entry, id: 12, occurrenceNumber: 2, expectedOn: '2099-02-28' }
+    ]);
+    vi.spyOn(TestBed.inject(ActionConfirmation), 'ask').mockResolvedValue(false);
+    const dialog = await openFirstEntry(fixture);
+    const description = dialog.querySelector('#edit-description') as HTMLInputElement;
+    description.value = 'Aluguel ajustado';
+    description.dispatchEvent(new Event('input'));
     fixture.detectChanges();
+
+    const combo = dialog.querySelector('#edit-occurrence') as HTMLSelectElement;
+    combo.selectedIndex = 1;
+    combo.dispatchEvent(new Event('change'));
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(store.editDescription).toBe('Aluguel');
-    expect((document.querySelector('#edit-description') as HTMLInputElement).value)
-      .toBe('Aluguel');
-    expect(store.editExpectedOn).toBe('2099-01-31');
-    expect((document.querySelector('#edit-necessity') as HTMLSelectElement).value)
-      .toContain('null');
-
-    const confirmation = vi.spyOn(TestBed.inject(ActionConfirmation), 'ask')
-      .mockResolvedValue(true);
-    const saveFuture = vi.spyOn(store, 'saveEntryEdit').mockResolvedValue(undefined);
-    const futureButton = [...document.querySelectorAll('.p-dialog button')]
-      .find(candidate => candidate.textContent?.includes('Salvar esta e as futuras')) as HTMLButtonElement;
-    expect(futureButton).toBeTruthy();
-    futureButton.click();
-    await fixture.whenStable();
-    expect(confirmation).toHaveBeenCalledWith('Confirmar edição da série',
-      expect.stringContaining('ocorrências futuras ainda previstas'), 'Salvar alterações', false);
-    expect(saveFuture).toHaveBeenCalledWith('future');
-
-    const closeEdit = [...document.querySelectorAll('.p-dialog button')]
-      .find(candidate => candidate.textContent?.includes('Voltar')) as HTMLButtonElement;
-    closeEdit.click();
-    fixture.detectChanges();
-    expect(document.querySelector('#edit-description')).toBeNull();
-
-    const backToSeries = [...dialog.querySelectorAll('button')]
-      .find(candidate => candidate.textContent?.trim() === 'Voltar à série') as HTMLButtonElement;
-    backToSeries.click();
-    fixture.detectChanges();
-    expect(dialog.textContent).toContain('2 ocorrências geradas');
-    const backToEntry = [...dialog.querySelectorAll('button')]
-      .find(candidate => candidate.textContent?.trim() === 'Voltar ao lançamento') as HTMLButtonElement;
-    backToEntry.click();
-    fixture.detectChanges();
-    expect(dialog.textContent).toContain('31/01/2099');
-    expect(dialog.textContent).not.toContain('28/02/2099');
-    expect(compiled.querySelector('#series-details')).toBeNull();
+    expect(store.editingEntryId()).toBe(entry.id);
+    expect(combo.selectedIndex).toBe(0);
+    expect((dialog.querySelector('#edit-description') as HTMLInputElement).value)
+      .toBe('Aluguel ajustado');
   });
 
   it('requires confirmation for each edit scope, preserving the form when declined', async () => {
     const fixture = TestBed.createComponent(EntriesPage);
     const store = TestBed.inject(FinanceStore);
     store.entries.set([entry]);
-    fixture.detectChanges();
-    (fixture.nativeElement.querySelector('#entry-list .entry-row-trigger') as HTMLButtonElement).click();
-    fixture.detectChanges();
-    await fixture.whenStable();
-    ([...document.querySelectorAll('.p-dialog button')]
-      .find(button => button.textContent?.trim() === 'Editar') as HTMLButtonElement).click();
-    fixture.detectChanges();
-    await fixture.whenStable();
-    const description = document.querySelector('#edit-description') as HTMLInputElement;
+    vi.spyOn(store, 'fetchSeries').mockResolvedValue([entry]);
+
+    const dialog = await openFirstEntry(fixture);
+    const description = dialog.querySelector('#edit-description') as HTMLInputElement;
     description.value = 'Aluguel ajustado';
     description.dispatchEvent(new Event('input'));
     fixture.detectChanges();
     const confirmation = vi.spyOn(TestBed.inject(ActionConfirmation), 'ask');
     const save = vi.spyOn(store, 'saveEntryEdit').mockResolvedValue();
-    const dialog = document.querySelector('.p-dialog') as HTMLElement;
     const future = [...dialog.querySelectorAll('button')]
       .find(button => button.textContent?.includes('Salvar esta e as futuras')) as HTMLButtonElement;
     const single = [...dialog.querySelectorAll('button')]
@@ -355,7 +407,27 @@ describe('EntriesPage', () => {
     expect(save).toHaveBeenLastCalledWith('future');
   });
 
-  it('keeps the details open with an error when the series cannot be loaded', async () => {
+  it('cancels the open entry from the edit modal and reports it in the list', async () => {
+    const fixture = TestBed.createComponent(EntriesPage);
+    const store = TestBed.inject(FinanceStore);
+    store.entries.set([plainEntry]);
+    vi.spyOn(store, 'cancelEntry').mockImplementation(async () => {
+      store.notice.set('Lançamento cancelado.');
+      store.editingEntryId.set(null);
+    });
+
+    const dialog = await openFirstEntry(fixture);
+    ([...dialog.querySelectorAll('button')]
+      .find(button => button.textContent?.trim() === 'Cancelar lançamento') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.editOpen()).toBe(false);
+    expect(fixture.componentInstance.entryActionNotice).toBe('Lançamento cancelado.');
+  });
+
+  it('keeps the edit modal open with an error when the series cannot be loaded', async () => {
     const fixture = TestBed.createComponent(EntriesPage);
     const store = TestBed.inject(FinanceStore);
     store.entries.set([entry]);
@@ -363,82 +435,62 @@ describe('EntriesPage', () => {
       store.error.set('Não foi possível consultar a série.');
       return null;
     });
-    fixture.detectChanges();
-    (fixture.nativeElement.querySelector('#entry-list .entry-row-trigger') as HTMLButtonElement).click();
-    fixture.detectChanges();
-    await fixture.whenStable();
-    fixture.detectChanges();
-    const dialog = document.querySelector('.p-dialog') as HTMLElement;
+
+    const dialog = await openFirstEntry(fixture);
+    expect(dialog.textContent).toContain('Não foi possível consultar a série.');
     const showSeries = [...dialog.querySelectorAll('button')]
       .find(candidate => candidate.textContent?.trim() === 'Ver série') as HTMLButtonElement;
     showSeries.click();
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(dialog.textContent).toContain('Não foi possível consultar a série.');
+    expect(dialog.textContent).toContain('Não foi possível carregar as ocorrências desta série.');
     expect(dialog.querySelector('.modal-series-list')).toBeNull();
     expect(showSeries.disabled).toBe(false);
   });
 
-  it('does not offer necessity for income categories', () => {
+  it('does not offer necessity for income categories in the create modal', async () => {
     const fixture = TestBed.createComponent(EntriesPage);
     const store = TestBed.inject(FinanceStore);
     store.categories.set([{ id: 5, ownerUserId: 1, name: 'Salário',
       kind: 'RECEITA', active: true }]);
     store.entryCategoryId = 5;
-    fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('#entry-necessity')).toBeNull();
-    expect(fixture.nativeElement.querySelector('#purchase-amount-mode')).toBeNull();
+
+    const dialog = await openCreate(fixture);
+    expect(dialog.querySelector('#entry-necessity')).toBeNull();
+    expect(dialog.querySelector('#purchase-amount-mode')).toBeNull();
   });
 
-  it('hides the new-entity field when an existing entity is selected', () => {
+  it('hides the new-entity field when an existing entity is selected', async () => {
     const fixture = TestBed.createComponent(EntriesPage);
     const store = TestBed.inject(FinanceStore);
     store.counterparties.set([{ id: 5, ownerUserId: 1, name: 'Empregador', active: true }]);
     store.entryEntityId = 5;
-    fixture.detectChanges();
-    const page = fixture.nativeElement as HTMLElement;
 
-    expect(page.querySelector('#entry-entity')).not.toBeNull();
-    expect(page.querySelector('#entry-new-entity')).toBeNull();
-    expect(page.textContent).not.toContain('Ou nova entidade');
+    const dialog = await openCreate(fixture);
+    expect(dialog.querySelector('#entry-entity')).not.toBeNull();
+    expect(dialog.querySelector('#entry-new-entity')).toBeNull();
+    expect(dialog.textContent).not.toContain('Ou nova entidade');
   });
 
-  it('offers the new-entity field while the selection is "Sem entidade"', () => {
+  it('offers the new-entity field while the selection is "Sem entidade"', async () => {
     const fixture = TestBed.createComponent(EntriesPage);
-    fixture.detectChanges();
-    const page = fixture.nativeElement as HTMLElement;
-
-    expect(page.querySelector('#entry-new-entity')).not.toBeNull();
-    expect(page.textContent).toContain('Ou nova entidade');
+    const dialog = await openCreate(fixture);
+    expect(dialog.querySelector('#entry-new-entity')).not.toBeNull();
+    expect(dialog.textContent).toContain('Ou nova entidade');
   });
 
-  it('edits the entry entity in a dialog and keeps an inactive linked entity visible', async () => {
+  it('edits the entry entity in the edit modal and keeps an inactive linked entity visible', async () => {
     const fixture = TestBed.createComponent(EntriesPage);
     const store = TestBed.inject(FinanceStore);
     store.selectedMonth = '2099-01';
-    store.entries.set([{ ...entry, entityId: 9, entityName: 'Fornecedor antigo' }]);
+    store.entries.set([{ ...plainEntry, entityId: 9, entityName: 'Fornecedor antigo' }]);
     store.counterparties.set([{ id: 9, ownerUserId: 1, name: 'Fornecedor antigo', active: false }]);
-    fixture.detectChanges();
-    await fixture.whenStable();
 
-    const page = fixture.nativeElement as HTMLElement;
-    (page.querySelector('#entry-list .entry-row-trigger') as HTMLButtonElement).click();
-    fixture.detectChanges();
-    await fixture.whenStable();
-    fixture.detectChanges();
-    const trigger = [...document.querySelectorAll('.p-dialog button')]
-      .find(button => button.textContent?.trim() === 'Alterar entidade') as HTMLButtonElement;
-    trigger.click();
-    fixture.detectChanges();
-    await fixture.whenStable();
-    fixture.detectChanges();
-
-    expect(store.editingEntryEntityId).toBe(11);
-    const dialog = document.querySelector('.p-dialog') as HTMLElement;
-    expect(dialog.textContent).toContain('Entidade do lançamento');
-    const select = document.querySelector('#entry-entity-edit') as HTMLSelectElement;
-    expect([...select.options].map(option => option.textContent)).toEqual([
-      'Sem entidade', 'Fornecedor antigo (inativa)'
+    const dialog = await openFirstEntry(fixture);
+    expect(dialog.textContent).not.toContain('Alterar entidade');
+    const select = dialog.querySelector('#edit-entity') as HTMLSelectElement;
+    expect([...select.options].map(option => option.textContent?.trim())).toEqual([
+      'Sem entidade', 'Fornecedor antigo'
     ]);
     expect(select.selectedIndex).toBe(1);
   });

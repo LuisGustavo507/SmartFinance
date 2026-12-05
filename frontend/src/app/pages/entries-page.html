@@ -34,363 +34,370 @@
   </p-card>
 }
 
-<div class="grid">
-  <p-card header="Registrar lançamento">
-    <form (ngSubmit)="submit()" class="form">
-      <label for="entry-payment-method">Forma de pagamento</label>
-      <select id="entry-payment-method" name="entry-payment-method"
-              [(ngModel)]="store.entryPaymentMethod" (ngModelChange)="paymentChanged()">
-        <option value="wallet">Conta ou carteira</option>
-        <option value="card">Cartão de crédito</option>
-      </select>
-      @if (store.entryPaymentMethod === 'wallet') {
-      <label for="entry-mode">Tipo de registro</label>
-      <select id="entry-mode" name="entry-mode" [(ngModel)]="store.entryMode"
-              (ngModelChange)="store.onEntryModeChange()">
-        <option value="realized">Já ocorreu</option>
-        <option value="planned">Previsto para o futuro</option>
-        <option value="series">Série mensal finita</option>
-      </select>
-      }
-      @if (store.entryPaymentMethod === 'wallet') {
-      <label for="entry-wallet">Carteira</label>
-      <select id="entry-wallet" name="entry-wallet" [(ngModel)]="store.entryWalletId"
-              [attr.aria-describedby]="attempted && store.entryWalletId === null ? 'entry-wallet-error' : null" required>
-        <option [ngValue]="null">Selecione</option>
-        @for (wallet of store.activeWallets(); track wallet.id) {
-          <option [ngValue]="wallet.id">{{ wallet.name }}</option>
-        }
-      </select>
-      @if (attempted && store.entryWalletId === null) {
-        <small id="entry-wallet-error" class="field-error">Selecione uma carteira.</small>
-      }
-      } @else {
-        <label for="purchase-card">Cartão</label>
-        <select id="purchase-card" name="purchase-card" [(ngModel)]="store.purchaseCardId"
-                [attr.aria-describedby]="attempted && store.purchaseCardId === null ? 'purchase-card-error' : null" required>
-          <option [ngValue]="null">Selecione</option>
-          @for (card of store.cards(); track card.id) {
-            @if (card.active) {
-              <option [ngValue]="card.id">{{ card.name }} ({{ card.institutionName || 'Sem instituição' }})</option>
-            }
-          }
-        </select>
-        @if (attempted && store.purchaseCardId === null) {
-          <small id="purchase-card-error" class="field-error">Selecione um cartão ativo.</small>
-        }
-        @if (store.cards().length === 0) {
-          <p class="muted">Você ainda não tem cartão. <a routerLink="/cartoes">Cadastre um em Cartões</a>.</p>
-        }
-      }
-      <label for="entry-category">Categoria</label>
-      <select id="entry-category" name="entry-category" [(ngModel)]="store.entryCategoryId"
-              [attr.aria-describedby]="attempted && store.entryCategoryId === null ? 'entry-category-error' : null" required>
-        <option [ngValue]="null">Selecione</option>
-        @for (category of store.categories(); track category.id) {
-          @if (category.active && (store.entryPaymentMethod === 'wallet' || category.kind === 'DESPESA')) {
-            <option [ngValue]="category.id">{{ category.name }} ({{ category.kind === 'RECEITA' ? 'Receita' : 'Despesa' }})</option>
-          }
-        }
-      </select>
-      @if (attempted && store.entryCategoryId === null) {
-        <small id="entry-category-error" class="field-error">Selecione uma categoria.</small>
-      }
-      @if (store.entryCategoryIsExpense()) {
-        <label for="entry-necessity">Necessidade</label>
-        <select id="entry-necessity" name="entry-necessity"
-                [attr.aria-describedby]="attempted && store.entryNecessity === null ? 'entry-necessity-error' : null"
-                 [(ngModel)]="store.entryNecessity" required>
-          <option [ngValue]="null">Selecione</option>
-          <option value="NECESSARIA">Necessária</option>
-          <option value="NEUTRA">Neutra</option>
-          <option value="FUTIL">Fútil</option>
-        </select>
-        @if (attempted && store.entryNecessity === null) {
-          <small id="entry-necessity-error" class="field-error">Classifique a necessidade da despesa.</small>
-        }
-      }
-      <label for="entry-entity">Entidade (opcional)</label>
-      <select id="entry-entity" name="entry-entity" [(ngModel)]="store.entryEntityId">
-        <option [ngValue]="null">Sem entidade</option>
-        @for (entity of store.counterparties(); track entity.id) {
-          @if (entity.active) { <option [ngValue]="entity.id">{{ entity.name }}</option> }
-        }
-      </select>
-      @if (store.entryEntityId === null) {
-        <label for="entry-new-entity">Ou nova entidade</label>
-        <input pInputText id="entry-new-entity" name="entry-new-entity"
-               [(ngModel)]="store.entryNewEntityName" maxlength="120"
-               placeholder="Cadastrar junto com o registro" />
-        <small class="muted">Preencha para cadastrar uma entidade junto com este registro.</small>
-      }
-      <label for="entry-description">Descrição (opcional)</label>
-      <input pInputText id="entry-description" name="entry-description"
-             [(ngModel)]="store.entryDescription" maxlength="255" />
-      @if (store.entryPaymentMethod === 'card') {
-        <label for="purchase-amount-mode">O valor informado é</label>
-        <select id="purchase-amount-mode" name="purchase-amount-mode"
-                [(ngModel)]="store.purchaseAmountMode">
-          <option value="total">Valor total da compra</option>
-          <option value="installment">Valor de cada parcela</option>
-        </select>
-      }
-      <label for="entry-amount">{{ store.entryPaymentMethod === 'card' ?
-        (store.purchaseAmountMode === 'total' ? 'Valor total da compra' : 'Valor de cada parcela') :
-        'Valor' }}</label>
-      <app-money-field inputId="entry-amount" name="entry-amount" [(ngModel)]="store.entryAmount" />
-      @if (attempted && (store.entryAmount === null || store.entryAmount <= 0)) {
-        <small class="field-error">Informe um valor maior que zero.</small>
-      }
-      @if (store.entryPaymentMethod === 'card' && attempted && store.entryAmount !== null
-        && store.entryAmount > 0 && store.purchaseInstallments !== null
-        && store.purchaseInstallments >= 1 && store.purchaseInstallments <= 120
-        && store.cardPurchaseTotal() === null) {
-        <small class="field-error">O valor total calculado é alto demais para registrar a compra.</small>
-      }
-      <label for="entry-date">{{ store.entryPaymentMethod === 'card' ?
-        (store.purchaseAmountMode === 'total' ? 'Data da compra' : 'Data da primeira parcela a registrar') :
-        store.entryMode === 'series' ? 'Primeira data prevista' :
-        store.entryMode === 'planned' ? 'Data prevista' : 'Data em que ocorreu' }}</label>
-      <app-date-field inputId="entry-date" name="entry-date"
-                        [(ngModel)]="store.entryDate" required />
-      @if (store.entryPaymentMethod === 'card' && store.purchaseAmountMode === 'installment') {
-        <small class="muted">Use uma data do ciclo da primeira fatura restante.
-          Parcelas anteriores não serão lançadas.</small>
-      }
-      @if (attempted && !store.entryDate) {
-        <small class="field-error">Selecione a data.</small>
-      }
-      @if (store.entryPaymentMethod === 'card') {
-        <label for="purchase-installments">{{ store.purchaseAmountMode === 'total' ?
-          'Parcelas (1 a 120)' : 'Parcelas a registrar (1 a 120)' }}</label>
-        <p-inputnumber inputId="purchase-installments" name="purchase-installments"
-                        [(ngModel)]="store.purchaseInstallments" [min]="1" [max]="120"
-                        [useGrouping]="false" />
-        @if (attempted && (store.purchaseInstallments === null || !numberIsInteger(store.purchaseInstallments)
-          || store.purchaseInstallments < 1 || store.purchaseInstallments > 120)) {
-          <small class="field-error">Informe entre 1 e 120 parcelas.</small>
-        }
-        @if (store.cardPurchaseTotal(); as total) {
-          <p class="muted" role="status">
-            @if (store.purchaseAmountMode === 'total') {
-              {{ money(total) }} serão divididos em {{ store.purchaseInstallments }}
-              {{ store.purchaseInstallments === 1 ? 'parcela' : 'parcelas' }}.
-            } @else {
-              {{ store.purchaseInstallments }} {{ store.purchaseInstallments === 1 ? 'parcela' : 'parcelas' }}
-              de {{ money(store.entryAmount ?? 0) }} · total a registrar: {{ money(total) }}.
-              A numeração começa em 1/{{ store.purchaseInstallments }}.
-            }
-          </p>
-        }
-      } @else if (store.entryMode === 'series') {
-        <label for="series-count">Quantidade de meses (1 a 120)</label>
-        <p-inputnumber inputId="series-count" name="series-count" [(ngModel)]="store.seriesCount"
-                       [min]="1" [max]="120" [useGrouping]="false" />
-        <small class="muted">Nos meses sem o dia escolhido, usa-se o último dia do mês.</small>
-      }
-      <div class="form-actions">
-        <p-button type="submit" [label]="store.entryPaymentMethod === 'card' ? 'Registrar compra' :
-                  store.entryMode === 'series' ? 'Criar série' :
-                  store.entryMode === 'planned' ? 'Planejar lançamento' : 'Registrar lançamento'"
-                  [loading]="store.busy()" [disabled]="store.busy()" />
+<p-card id="entry-list">
+  <ng-template #title>
+    <div class="entries-heading">
+      <span>Lançamentos do mês</span>
+      <div class="entries-heading-actions">
+        <div class="entries-month-filter" role="group" aria-label="Mês de referência">
+          <app-month-navigation inputId="entry-month" [month]="store.selectedMonth"
+                                [showLabel]="false" (monthChange)="changeMonth($event)" />
+        </div>
+        <p-button id="entry-create-trigger" label="Registrar lançamento" icon="pi pi-plus"
+                  [disabled]="store.busy()" (onClick)="openCreate()" />
       </div>
-      @if (store.error()) { <p class="alert inline-feedback" aria-hidden="true">{{ store.error() }}</p> }
-      @if (store.entryWarning()) {
-        <p class="entry-warning inline-feedback" role="alert">{{ store.entryWarning() }}</p>
+    </div>
+  </ng-template>
+  @if (entryActionNotice) {
+    <div class="notice" role="status">
+      {{ entryActionNotice }}
+      @if (entryActionNotice.startsWith('Compra registrada')) {
+        <a routerLink="/faturas">Ver faturas e parcelas</a>
       }
-      @if (store.notice()) {
-        <p class="notice inline-feedback" aria-hidden="true">{{ store.notice() }}</p>
-        @if (store.entryPaymentMethod === 'card') {
-          <a routerLink="/faturas">Ver faturas e parcelas</a>
+    </div>
+    @if (store.error()) { <p class="alert" role="alert">{{ store.error() }}</p> }
+  }
+  @if (store.entriesLoading()) {
+    <p role="status">Carregando lançamentos de {{ monthLabel(store.selectedMonth) }}...</p>
+  } @else if (store.entriesLoadFailed()) {
+    <p>Não foi possível carregar este mês.</p>
+    <p-button label="Tentar novamente" severity="secondary" (onClick)="store.loadEntries()" />
+  } @else if (store.entries().length === 0) {
+    <p class="empty">Não há lançamentos neste mês.</p>
+  } @else {
+    <ul class="simple-list">
+      @for (entry of store.entries(); track entry.id) {
+        <li class="entry-list-item">
+          <button type="button" class="entry-row-trigger" [disabled]="store.busy()"
+                  [attr.aria-label]="'Editar lançamento: ' +
+                    (entry.description || 'Sem descrição') + ', ' + money(entry.amount)"
+                  (click)="openEntry(entry, $event.currentTarget)">
+            <span class="list-date">{{ shortDate(entry.occurredOn ?? entry.expectedOn) }}</span>
+            <span class="list-main">
+              {{ entry.description || 'Sem descrição' }}
+              <small class="muted"> · {{ entry.entityName || 'Sem entidade' }}</small>
+              <small class="muted"> · {{ walletName(entry.walletId) }}</small>
+              @if (entry.seriesId) {
+                <small class="tag">série {{ entry.occurrenceNumber }}/{{ entry.totalOccurrences }}</small>
+              }
+              @if (entry.status === 'PREVISTO') { <small class="tag">previsto</small> }
+            </span>
+            <strong class="list-amount" [class.income]="entry.kind === 'RECEITA'">
+              {{ entry.kind === 'RECEITA' ? '+' : '−' }} {{ money(entry.amount) }}
+            </strong>
+            <i class="pi pi-chevron-right" aria-hidden="true"></i>
+          </button>
+        </li>
+      }
+    </ul>
+  }
+</p-card>
+
+<app-maintenance-dialog #entryCreate dialogTitle="Registrar lançamento"
+                        maxWidth="36rem" fallbackFocusSelector="#entry-create-trigger"
+                        [visible]="createOpen()" [busy]="store.busy()"
+                        (closeRequested)="closeCreate()">
+  <form (ngSubmit)="submit()" class="form">
+    <label for="entry-payment-method">Forma de pagamento</label>
+    <select id="entry-payment-method" name="entry-payment-method"
+            [(ngModel)]="store.entryPaymentMethod" (ngModelChange)="paymentChanged()">
+      <option value="wallet">Conta ou carteira</option>
+      <option value="card">Cartão de crédito</option>
+    </select>
+    @if (store.entryPaymentMethod === 'wallet') {
+    <label for="entry-mode">Tipo de registro</label>
+    <select id="entry-mode" name="entry-mode" [(ngModel)]="store.entryMode"
+            (ngModelChange)="store.onEntryModeChange()">
+      <option value="realized">Já ocorreu</option>
+      <option value="planned">Previsto para o futuro</option>
+      <option value="series">Série mensal finita</option>
+    </select>
+    }
+    @if (store.entryPaymentMethod === 'wallet') {
+    <label for="entry-wallet">Carteira</label>
+    <select id="entry-wallet" name="entry-wallet" [(ngModel)]="store.entryWalletId"
+            [attr.aria-describedby]="attempted && store.entryWalletId === null ? 'entry-wallet-error' : null" required>
+      <option [ngValue]="null">Selecione</option>
+      @for (wallet of store.activeWallets(); track wallet.id) {
+        <option [ngValue]="wallet.id">{{ wallet.name }}</option>
+      }
+    </select>
+    @if (attempted && store.entryWalletId === null) {
+      <small id="entry-wallet-error" class="field-error">Selecione uma carteira.</small>
+    }
+    } @else {
+      <label for="purchase-card">Cartão</label>
+      <select id="purchase-card" name="purchase-card" [(ngModel)]="store.purchaseCardId"
+              [attr.aria-describedby]="attempted && store.purchaseCardId === null ? 'purchase-card-error' : null" required>
+        <option [ngValue]="null">Selecione</option>
+        @for (card of store.cards(); track card.id) {
+          @if (card.active) {
+            <option [ngValue]="card.id">{{ card.name }} ({{ card.institutionName || 'Sem instituição' }})</option>
+          }
+        }
+      </select>
+      @if (attempted && store.purchaseCardId === null) {
+        <small id="purchase-card-error" class="field-error">Selecione um cartão ativo.</small>
+      }
+      @if (store.cards().length === 0) {
+        <p class="muted">Você ainda não tem cartão. <a routerLink="/cartoes">Cadastre um em Cartões</a>.</p>
+      }
+    }
+    <label for="entry-category">Categoria</label>
+    <select id="entry-category" name="entry-category" [(ngModel)]="store.entryCategoryId"
+            [attr.aria-describedby]="attempted && store.entryCategoryId === null ? 'entry-category-error' : null" required>
+      <option [ngValue]="null">Selecione</option>
+      @for (category of store.categories(); track category.id) {
+        @if (category.active && (store.entryPaymentMethod === 'wallet' || category.kind === 'DESPESA')) {
+          <option [ngValue]="category.id">{{ category.name }} ({{ category.kind === 'RECEITA' ? 'Receita' : 'Despesa' }})</option>
         }
       }
-    </form>
-  </p-card>
-
-  <div class="stack">
-    <p-card id="entry-list">
-      <ng-template #title>
-        <div class="entries-heading">
-          <span>Lançamentos do mês</span>
-          <div class="entries-month-filter" role="group" aria-label="Mês de referência">
-            <app-month-navigation inputId="entry-month" [month]="store.selectedMonth"
-                                  [showLabel]="false" (monthChange)="changeMonth($event)" />
-          </div>
-        </div>
-      </ng-template>
-      @if (entryActionNotice) { <p class="notice" role="status">{{ entryActionNotice }}</p> }
-      @if (store.entriesLoading()) {
-        <p role="status">Carregando lançamentos de {{ monthLabel(store.selectedMonth) }}...</p>
-      } @else if (store.entriesLoadFailed()) {
-        <p>Não foi possível carregar este mês.</p>
-        <p-button label="Tentar novamente" severity="secondary" (onClick)="store.loadEntries()" />
-      } @else if (store.entries().length === 0) {
-        <p class="empty">Não há lançamentos neste mês.</p>
-      } @else {
-        <ul class="simple-list">
-          @for (entry of store.entries(); track entry.id) {
-          <li class="entry-list-item">
-            <button type="button" class="entry-row-trigger" [disabled]="store.busy()"
-                    [attr.aria-label]="'Detalhes do lançamento: ' +
-                      (entry.description || 'Sem descrição') + ', ' + money(entry.amount)"
-                    (click)="openEntry(entry, $event.currentTarget)">
-              <span class="list-date">{{ shortDate(entry.occurredOn ?? entry.expectedOn) }}</span>
-              <span class="list-main">
-                {{ entry.description || 'Sem descrição' }}
-                <small class="muted"> · {{ entry.entityName || 'Sem entidade' }}</small>
-                @if (entry.kind === 'DESPESA') {
-                  <small class="muted"> · {{ necessityLabel(entry.necessity) }}</small>
-                }
-                @if (entry.seriesId) {
-                  <small class="tag">série {{ entry.occurrenceNumber }}/{{ entry.totalOccurrences }}</small>
-                }
-                @if (entry.status === 'PREVISTO') { <small class="tag">previsto</small> }
-              </span>
-              <strong class="list-amount" [class.income]="entry.kind === 'RECEITA'">
-                {{ entry.kind === 'RECEITA' ? '+' : '−' }} {{ money(entry.amount) }}
-              </strong>
-              <i class="pi pi-chevron-right" aria-hidden="true"></i>
-            </button>
-            </li>
+    </select>
+    @if (attempted && store.entryCategoryId === null) {
+      <small id="entry-category-error" class="field-error">Selecione uma categoria.</small>
+    }
+    @if (store.entryCategoryIsExpense()) {
+      <label for="entry-necessity">Necessidade</label>
+      <select id="entry-necessity" name="entry-necessity"
+              [attr.aria-describedby]="attempted && store.entryNecessity === null ? 'entry-necessity-error' : null"
+               [(ngModel)]="store.entryNecessity" required>
+        <option [ngValue]="null">Selecione</option>
+        <option value="NECESSARIA">Necessária</option>
+        <option value="NEUTRA">Neutra</option>
+        <option value="FUTIL">Fútil</option>
+      </select>
+      @if (attempted && store.entryNecessity === null) {
+        <small id="entry-necessity-error" class="field-error">Classifique a necessidade da despesa.</small>
+      }
+    }
+    <label for="entry-entity">Entidade (opcional)</label>
+    <select id="entry-entity" name="entry-entity" [(ngModel)]="store.entryEntityId">
+      <option [ngValue]="null">Sem entidade</option>
+      @for (entity of store.counterparties(); track entity.id) {
+        @if (entity.active) { <option [ngValue]="entity.id">{{ entity.name }}</option> }
+      }
+    </select>
+    @if (store.entryEntityId === null) {
+      <label for="entry-new-entity">Ou nova entidade</label>
+      <input pInputText id="entry-new-entity" name="entry-new-entity"
+             [(ngModel)]="store.entryNewEntityName" maxlength="120"
+             placeholder="Cadastrar junto com o registro" />
+      <small class="muted">Preencha para cadastrar uma entidade junto com este registro.</small>
+    }
+    <label for="entry-description">Descrição (opcional)</label>
+    <input pInputText id="entry-description" name="entry-description"
+           [(ngModel)]="store.entryDescription" maxlength="255" />
+    @if (store.entryPaymentMethod === 'card') {
+      <label for="purchase-amount-mode">O valor informado é</label>
+      <select id="purchase-amount-mode" name="purchase-amount-mode"
+              [(ngModel)]="store.purchaseAmountMode">
+        <option value="total">Valor total da compra</option>
+        <option value="installment">Valor de cada parcela</option>
+      </select>
+    }
+    <label for="entry-amount">{{ store.entryPaymentMethod === 'card' ?
+      (store.purchaseAmountMode === 'total' ? 'Valor total da compra' : 'Valor de cada parcela') :
+      'Valor' }}</label>
+    <app-money-field inputId="entry-amount" name="entry-amount" [(ngModel)]="store.entryAmount" />
+    @if (attempted && (store.entryAmount === null || store.entryAmount <= 0)) {
+      <small class="field-error">Informe um valor maior que zero.</small>
+    }
+    @if (store.entryPaymentMethod === 'card' && attempted && store.entryAmount !== null
+      && store.entryAmount > 0 && store.purchaseInstallments !== null
+      && store.purchaseInstallments >= 1 && store.purchaseInstallments <= 120
+      && store.cardPurchaseTotal() === null) {
+      <small class="field-error">O valor total calculado é alto demais para registrar a compra.</small>
+    }
+    <label for="entry-date">{{ store.entryPaymentMethod === 'card' ?
+      (store.purchaseAmountMode === 'total' ? 'Data da compra' : 'Data da primeira parcela a registrar') :
+      store.entryMode === 'series' ? 'Primeira data prevista' :
+      store.entryMode === 'planned' ? 'Data prevista' : 'Data em que ocorreu' }}</label>
+    <app-date-field inputId="entry-date" name="entry-date"
+                      [(ngModel)]="store.entryDate" required />
+    @if (store.entryPaymentMethod === 'card' && store.purchaseAmountMode === 'installment') {
+      <small class="muted">Use uma data do ciclo da primeira fatura restante.
+        Parcelas anteriores não serão lançadas.</small>
+    }
+    @if (attempted && !store.entryDate) {
+      <small class="field-error">Selecione a data.</small>
+    }
+    @if (store.entryPaymentMethod === 'card') {
+      <label for="purchase-installments">{{ store.purchaseAmountMode === 'total' ?
+        'Parcelas (1 a 120)' : 'Parcelas a registrar (1 a 120)' }}</label>
+      <p-inputnumber inputId="purchase-installments" name="purchase-installments"
+                      [(ngModel)]="store.purchaseInstallments" [min]="1" [max]="120"
+                      [useGrouping]="false" />
+      @if (attempted && (store.purchaseInstallments === null || !numberIsInteger(store.purchaseInstallments)
+        || store.purchaseInstallments < 1 || store.purchaseInstallments > 120)) {
+        <small class="field-error">Informe entre 1 e 120 parcelas.</small>
+      }
+      @if (store.cardPurchaseTotal(); as total) {
+        <p class="muted" role="status">
+          @if (store.purchaseAmountMode === 'total') {
+            {{ money(total) }} serão divididos em {{ store.purchaseInstallments }}
+            {{ store.purchaseInstallments === 1 ? 'parcela' : 'parcelas' }}.
+          } @else {
+            {{ store.purchaseInstallments }} {{ store.purchaseInstallments === 1 ? 'parcela' : 'parcelas' }}
+            de {{ money(store.entryAmount ?? 0) }} · total a registrar: {{ money(total) }}.
+            A numeração começa em 1/{{ store.purchaseInstallments }}.
           }
-        </ul>
+        </p>
       }
-    </p-card>
-  </div>
-</div>
+    } @else if (store.entryMode === 'series') {
+      <label for="series-count">Quantidade de meses (1 a 120)</label>
+      <p-inputnumber inputId="series-count" name="series-count" [(ngModel)]="store.seriesCount"
+                     [min]="1" [max]="120" [useGrouping]="false" />
+      <small class="muted">Nos meses sem o dia escolhido, usa-se o último dia do mês.</small>
+    }
+    <div class="form-actions">
+      <p-button type="button" label="Cancelar" severity="secondary" [text]="true"
+                [disabled]="store.busy()" (onClick)="closeCreate()" />
+      <p-button type="submit" [label]="store.entryPaymentMethod === 'card' ? 'Registrar compra' :
+                store.entryMode === 'series' ? 'Criar série' :
+                store.entryMode === 'planned' ? 'Planejar lançamento' : 'Registrar lançamento'"
+                [loading]="store.busy()" [disabled]="store.busy()" />
+    </div>
+    @if (store.error()) { <p class="alert inline-feedback" role="alert">{{ store.error() }}</p> }
+    @if (store.entryWarning()) {
+      <p class="entry-warning inline-feedback" role="alert">{{ store.entryWarning() }}</p>
+    }
+  </form>
+</app-maintenance-dialog>
 
-<app-maintenance-dialog #entryDetails dialogTitle="Detalhes do lançamento"
-                        maxWidth="34rem" fallbackFocusSelector="#entry-list .entry-row-trigger"
-                        [visible]="selectedEntryId !== null"
-                        [hasUnsavedChanges]="entryDetailsDirty" [busy]="store.busy()"
-                        (closeRequested)="closeEntry()">
-  @if (selectedEntry(); as entry) {
-    @if (detailMode() === 'series') {
-      <section aria-label="Ocorrências da série">
-        <h3>Série {{ modalSeriesId }}</h3>
-        <p>{{ modalOccurrencesLabel() }}. Cada lançamento do mês atual ou futuro pode ser corrigido individualmente.</p>
-        <ul class="simple-list modal-series-list" tabindex="0" aria-label="Ocorrências da série">
-          @for (occurrence of modalSeries(); track occurrence.id) {
-            <li class="entry-list-item">
-              <button type="button" class="entry-row-trigger" [disabled]="store.busy()"
-                      [attr.data-entry-id]="occurrence.id"
-                      [attr.aria-label]="'Detalhes do lançamento: ' +
-                        (occurrence.description || 'Sem descrição') + ', ' + money(occurrence.amount)"
-                      (click)="openEntry(occurrence, $event.currentTarget)">
-                <span class="list-date">{{ occurrence.occurrenceNumber }}/{{ occurrence.totalOccurrences }}</span>
-                <span class="list-main">
-                  {{ shortDate(occurrence.expectedOn ?? occurrence.occurredOn) }} ·
-                  {{ occurrence.description || 'Sem descrição' }}
-                  @if (occurrence.kind === 'DESPESA') {
-                    <small class="muted">· {{ necessityLabel(occurrence.necessity) }}</small>
-                  }
-                  <small class="tag">{{ occurrence.status }}</small>
-                </span>
-                <strong class="list-amount">{{ money(occurrence.amount) }}</strong>
-                <i class="pi pi-chevron-right" aria-hidden="true"></i>
-              </button>
-            </li>
-          }
-        </ul>
-        <div class="form-actions">
-          <p-button label="Voltar ao lançamento" severity="secondary" [text]="true"
-                    (onClick)="backToOriginalEntry()" />
-        </div>
-      </section>
-    } @else if (detailMode() === 'view') {
-      @if (modalSeriesId === entry.seriesId) {
-        <p-button styleClass="entry-back-to-series" label="Voltar à série" severity="secondary" [text]="true"
-                  (onClick)="backToSeries()" />
-      }
-      <div class="entry-details">
-        <strong>{{ entry.description || 'Sem descrição' }}</strong>
-        <span>{{ shortDate(entry.occurredOn ?? entry.expectedOn) }} ·
-          {{ entry.status === 'PREVISTO' ? 'Previsto' :
-             entry.status === 'CANCELADO' ? 'Cancelado' : 'Efetivado' }}</span>
-        <span>Entidade: {{ entry.entityName || 'Sem entidade' }}</span>
-        @if (entry.kind === 'DESPESA') {
-          <span>Necessidade: {{ necessityLabel(entry.necessity) }}</span>
-        }
-        <strong class="list-amount" [class.income]="entry.kind === 'RECEITA'">
-          {{ entry.kind === 'RECEITA' ? '+' : '−' }} {{ money(entry.amount) }}
-        </strong>
-      </div>
-      @if (store.notice()) { <p class="notice" role="status">{{ store.notice() }}</p> }
-      @if (store.error()) { <p class="alert" role="alert">{{ store.error() }}</p> }
-      @if (entry.seriesId && modalSeriesId !== entry.seriesId) {
-        <p-button label="Ver série" severity="secondary" [text]="true"
-                   [loading]="seriesLoading()" [disabled]="seriesLoading()"
-                   (onClick)="openEntrySeries(entry.seriesId)" />
-      }
-      @if (store.entryCanChange(entry)) {
-        <div class="record-operations">
-          <p-button label="Editar" severity="secondary" [outlined]="true"
-                    [disabled]="store.busy()" (onClick)="startEdit(entry)" />
-          <p-button label="Alterar entidade" severity="secondary" [outlined]="true"
-                    [disabled]="store.busy()" (onClick)="openEntryEntityEditor(entry)" />
-          <p-button label="Cancelar lançamento" severity="danger" [outlined]="true"
-                    [disabled]="store.busy()" (onClick)="cancelSelectedEntry(entry)" />
-        </div>
-      } @else if (entry.status !== 'CANCELADO') {
-        <p class="muted">O mês deste lançamento já foi encerrado. Alterações não estão disponíveis.</p>
-      }
-    } @else if (detailMode() === 'edit') {
+<app-maintenance-dialog #entryEdit
+                        [dialogTitle]="editReadOnly() ? 'Detalhes do lançamento' : 'Editar lançamento'"
+                        maxWidth="40rem" fallbackFocusSelector="#entry-list .entry-row-trigger"
+                        [visible]="editOpen()" [hasUnsavedChanges]="entryDetailsDirty"
+                        [busy]="store.busy()" (closeRequested)="closeEdit()">
+  @if (editingEntry(); as entry) {
+    @if (editReadOnly()) {
+      <p class="entry-warning" role="status">
+        {{ entry.status === 'CANCELADO'
+          ? 'Este lançamento foi cancelado. Alterações não estão disponíveis.'
+          : 'O mês deste lançamento já foi encerrado. Alterações não estão disponíveis.' }}
+      </p>
+    } @else {
       <p class="muted">
         Lançamentos do mês atual podem ser corrigidos até o fim do mês.
         @if (store.editingSeriesId !== null && store.editingEntryStatus === 'PREVISTO') {
           “Salvar esta e as futuras” altera apenas as ocorrências previstas a partir desta.
         }
       </p>
-      <form (ngSubmit)="saveEdit('single')" class="form">
-        <label for="edit-wallet">Carteira</label>
-        <select id="edit-wallet" name="edit-wallet" [(ngModel)]="store.editWalletId" required>
-          <option [ngValue]="null">Selecione</option>
-          @for (wallet of store.activeWallets(); track wallet.id) {
-            <option [ngValue]="wallet.id">{{ wallet.name }}</option>
+    }
+    <form (ngSubmit)="saveEdit('single')" class="form">
+      @if (entry.seriesId !== null) {
+        <label for="edit-occurrence">Ocorrência da série</label>
+        <select id="edit-occurrence" name="edit-occurrence"
+                [value]="occurrenceSelection"
+                (change)="changeOccurrence(+$any($event.target).value, $any($event.target))"
+                [disabled]="seriesLoading() || store.busy()">
+          @if (modalSeries().length === 0) {
+            <option [value]="entry.id">
+              {{ entry.occurrenceNumber }}/{{ entry.totalOccurrences }} ·
+              {{ shortDate(entry.expectedOn ?? entry.occurredOn) }} · {{ entry.status }}
+            </option>
+          }
+          @for (occurrence of modalSeries(); track occurrence.id) {
+            <option [value]="occurrence.id">
+              {{ occurrence.occurrenceNumber }}/{{ occurrence.totalOccurrences }} ·
+              {{ shortDate(occurrence.expectedOn ?? occurrence.occurredOn) }} ·
+              {{ occurrence.status }}
+            </option>
           }
         </select>
-        <label for="edit-category">Categoria</label>
-        <select id="edit-category" name="edit-category" [(ngModel)]="store.editCategoryId" required>
-          <option [ngValue]="null">Selecione</option>
-          @for (category of store.categories(); track category.id) {
-            @if (category.active) {
-              <option [ngValue]="category.id">{{ category.name }} ({{ category.kind === 'RECEITA' ? 'Receita' : 'Despesa' }})</option>
-            }
+        @if (seriesLoading()) { <small class="muted" role="status">Carregando ocorrências da série...</small> }
+      }
+      <label for="edit-wallet">Carteira</label>
+      <select id="edit-wallet" name="edit-wallet" [(ngModel)]="store.editWalletId"
+              [disabled]="editReadOnly() || store.busy()" required>
+        <option [ngValue]="null">Selecione</option>
+        @for (wallet of store.wallets(); track wallet.id) {
+          @if (wallet.active || wallet.id === entry.walletId) {
+            <option [ngValue]="wallet.id">{{ wallet.name }}{{ wallet.active ? '' : ' (inativa)' }}</option>
           }
-        </select>
-        @if (store.editCategoryIsExpense()) {
-          <label for="edit-necessity">Necessidade</label>
-          <select id="edit-necessity" name="edit-necessity" [(ngModel)]="store.editNecessity"
-                  [required]="!store.editingEntryUnclassified">
-            <option [ngValue]="null">{{ store.editingEntryUnclassified ?
-              'Sem classificação (histórico antigo)' : 'Selecione' }}</option>
-            <option value="NECESSARIA">Necessária</option>
-            <option value="NEUTRA">Neutra</option>
-            <option value="FUTIL">Fútil</option>
-          </select>
         }
-        <label for="edit-entity">Entidade (opcional)</label>
-        <select id="edit-entity" name="edit-entity" [(ngModel)]="store.editEntityId">
-          <option [ngValue]="null">Sem entidade</option>
-          @for (entity of store.counterparties(); track entity.id) {
-            @if (entity.active || entity.id === entry.entityId) {
-              <option [ngValue]="entity.id">{{ entity.name }}</option>
-            }
+      </select>
+      <label for="edit-category">Categoria</label>
+      <select id="edit-category" name="edit-category" [(ngModel)]="store.editCategoryId"
+              [disabled]="editReadOnly() || store.busy()" required>
+        <option [ngValue]="null">Selecione</option>
+        @for (category of store.categories(); track category.id) {
+          @if (category.active || category.id === entry.categoryId) {
+            <option [ngValue]="category.id">{{ category.name }} ({{ category.kind === 'RECEITA' ? 'Receita' : 'Despesa' }}){{ category.active ? '' : ' (inativa)' }}</option>
           }
+        }
+      </select>
+      @if (store.editCategoryIsExpense()) {
+        <label for="edit-necessity">Necessidade</label>
+        <select id="edit-necessity" name="edit-necessity" [(ngModel)]="store.editNecessity"
+                [disabled]="editReadOnly() || store.busy()"
+                [required]="!store.editingEntryUnclassified">
+          <option [ngValue]="null">{{ store.editingEntryUnclassified ?
+            'Sem classificação (histórico antigo)' : 'Selecione' }}</option>
+          <option value="NECESSARIA">Necessária</option>
+          <option value="NEUTRA">Neutra</option>
+          <option value="FUTIL">Fútil</option>
         </select>
-        <label for="edit-description">Descrição (opcional)</label>
-        <input pInputText id="edit-description" name="edit-description"
-               [(ngModel)]="store.editDescription" maxlength="255" />
-        <label for="edit-amount">Valor</label>
-        <app-money-field inputId="edit-amount" name="edit-amount" [(ngModel)]="store.editAmount" />
-        <label for="edit-expected-on">{{ store.editingEntryStatus === 'EFETIVADO' ? 'Data efetiva' : 'Data prevista' }}</label>
-        <app-date-field inputId="edit-expected-on" name="edit-expected-on"
-                         [(ngModel)]="store.editExpectedOn" required />
-        @if (store.editWarning()) { <p class="entry-warning" role="alert">{{ store.editWarning() }}</p> }
-        @if (store.error()) { <p class="alert" role="alert">{{ store.error() }}</p> }
-        <div class="form-actions">
-          <p-button type="button" label="Voltar" severity="secondary" [text]="true"
-                    (onClick)="backToDetails()" />
+      }
+      <label for="edit-entity">Entidade (opcional)</label>
+      <select id="edit-entity" name="edit-entity" [(ngModel)]="store.editEntityId"
+              [disabled]="editReadOnly() || store.busy()">
+        <option [ngValue]="null">Sem entidade</option>
+        @for (entity of store.counterparties(); track entity.id) {
+          @if (entity.active || entity.id === entry.entityId) {
+            <option [ngValue]="entity.id">{{ entity.name }}</option>
+          }
+        }
+      </select>
+      <label for="edit-description">Descrição (opcional)</label>
+      <input pInputText id="edit-description" name="edit-description"
+             [(ngModel)]="store.editDescription" [disabled]="editReadOnly() || store.busy()" maxlength="255" />
+      <label for="edit-amount">Valor</label>
+      <app-money-field inputId="edit-amount" name="edit-amount" [(ngModel)]="store.editAmount"
+                       [disabled]="editReadOnly() || store.busy()" />
+      <label for="edit-expected-on">{{ store.editingEntryStatus === 'EFETIVADO' ? 'Data efetiva' : 'Data prevista' }}</label>
+      <app-date-field inputId="edit-expected-on" name="edit-expected-on"
+                       [(ngModel)]="store.editExpectedOn" [disabled]="editReadOnly() || store.busy()" required />
+      @if (entry.seriesId !== null) {
+        <p-button type="button" [label]="seriesOpen() ? 'Ocultar série' : 'Ver série'"
+                  severity="secondary" [text]="true" [loading]="seriesLoading()"
+                  [disabled]="seriesLoading()" (onClick)="toggleSeries()" />
+        @if (seriesOpen()) {
+          <section class="modal-series" aria-label="Ocorrências da série">
+            <h3>Série {{ entry.seriesId }}</h3>
+            <p class="muted">{{ modalOccurrencesLabel() }}. Somente leitura.</p>
+            @if (modalSeries().length === 0 && !seriesLoading()) {
+              <p class="muted">Não foi possível carregar as ocorrências desta série.</p>
+            } @else {
+              <ul class="simple-list modal-series-list" tabindex="0" aria-label="Ocorrências da série">
+                @for (occurrence of modalSeries(); track occurrence.id) {
+                  <li class="entry-list-item series-row" [class.current]="occurrence.id === selectedEntryId()">
+                    <span class="list-date">{{ occurrence.occurrenceNumber }}/{{ occurrence.totalOccurrences }}</span>
+                    <span class="list-main">
+                      {{ shortDate(occurrence.expectedOn ?? occurrence.occurredOn) }} ·
+                      {{ occurrence.description || 'Sem descrição' }}
+                      @if (occurrence.kind === 'DESPESA') {
+                        <small class="muted">· {{ necessityLabel(occurrence.necessity) }}</small>
+                      }
+                      <small class="tag">{{ occurrence.status }}</small>
+                    </span>
+                    <strong class="list-amount">{{ money(occurrence.amount) }}</strong>
+                  </li>
+                }
+              </ul>
+            }
+          </section>
+        }
+      }
+      @if (store.editWarning()) { <p class="entry-warning" role="alert">{{ store.editWarning() }}</p> }
+      @if (store.error()) { <p class="alert" role="alert">{{ store.error() }}</p> }
+      <div class="form-actions">
+        @if (editReadOnly()) {
+          <p-button type="button" label="Fechar" severity="secondary" [text]="true"
+                    (onClick)="closeEdit()" />
+        } @else {
+          <p-button type="button" label="Cancelar lançamento" severity="danger" [outlined]="true"
+                    [disabled]="store.busy()" (onClick)="cancelSelectedEntry()" />
           @if (store.editingSeriesId !== null && store.editingEntryStatus === 'PREVISTO') {
             <p-button type="button" label="Salvar esta e as futuras" severity="secondary"
                       [outlined]="true" [loading]="store.busy()"
@@ -398,30 +405,8 @@
           }
           <p-button type="submit" label="Salvar esta ocorrência" [loading]="store.busy()"
                     [disabled]="editDisabled()" />
-        </div>
-      </form>
-    } @else {
-      <p class="muted">
-        {{ shortDate(entry.occurredOn ?? entry.expectedOn) }} ·
-        {{ entry.description || 'Sem descrição' }} · {{ money(entry.amount) }}
-      </p>
-      <form (ngSubmit)="saveEntryEntity()" class="form">
-        <label for="entry-entity-edit">Entidade do lançamento</label>
-        <select id="entry-entity-edit" name="entry-entity-edit"
-                [(ngModel)]="store.entryEntitySelection">
-          <option [ngValue]="null">Sem entidade</option>
-          @for (entity of entryEntityChoices(entry); track entity.id) {
-            <option [ngValue]="entity.id">{{ entity.name }}{{ entity.active ? '' : ' (inativa)' }}</option>
-          }
-        </select>
-        @if (store.error()) { <p class="alert" role="alert">{{ store.error() }}</p> }
-        <div class="form-actions">
-          <p-button type="button" label="Voltar" severity="secondary" [text]="true"
-                    (onClick)="backToDetails()" />
-          <p-button type="submit" label="Salvar entidade" [loading]="store.busy()"
-                    [disabled]="store.busy() || !entryEntityDirty()" />
-        </div>
-      </form>
-    }
+        }
+      </div>
+    </form>
   }
 </app-maintenance-dialog>

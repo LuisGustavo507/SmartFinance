@@ -1,5 +1,18 @@
 .series-card { margin-bottom: 1.25rem; border-left: 4px solid var(--sf-blue); }
-.entries-heading { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.5rem; }
+.entries-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem 1.5rem;
+}
+.entries-heading-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem .75rem;
+  margin-left: auto;
+}
 .entries-month-filter { width: min(100%, 17rem); min-width: 0; }
 .inline-feedback { margin: .5rem 0 0; }
 .field-error { color: var(--sf-danger); font-weight: 600; }
@@ -32,8 +45,8 @@
 .entry-row-trigger .list-date, .entry-row-trigger .list-main { grid-column: 1 / -1; min-width: 0; }
 .entry-row-trigger .list-amount { grid-column: 1; justify-self: end; }
 .entry-row-trigger .pi-chevron-right { grid-column: 2; color: var(--sf-link); }
-.entry-details { display: grid; gap: .45rem; margin-bottom: 1rem; }
-.entry-details .list-amount { font-size: 1.25rem; }
+.modal-series { margin-top: .35rem; }
+.modal-series h3 { margin: 0 0 .25rem; font-size: 1rem; }
 .modal-series-list {
   max-height: min(15rem, 35dvh);
   overflow-y: auto;
@@ -41,13 +54,18 @@
   padding-right: .35rem;
   border-block: 1px solid var(--sf-border-soft);
 }
-.modal-series-list .entry-row-trigger {
-  grid-template-columns: 3rem minmax(0, 1fr) auto;
+.series-row {
+  display: grid !important;
+  grid-template-columns: 3.2rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .35rem .6rem;
+  padding: .55rem .5rem !important;
+  border-radius: .45rem;
 }
-.modal-series-list .entry-row-trigger .list-date { grid-column: 1; }
-.modal-series-list .entry-row-trigger .list-main { grid-column: 2; }
-.modal-series-list .entry-row-trigger .list-amount { grid-column: 3; }
-.modal-series-list .entry-row-trigger .pi-chevron-right { display: none; }
+.series-row.current { background: var(--sf-sky); }
+.series-row .list-date { grid-column: 1; }
+.series-row .list-main { grid-column: 2; min-width: 0; }
+.series-row .list-amount { grid-column: 3; }
 @media (min-width: 700px) {
   .entry-row-trigger { grid-template-columns: 5.5rem minmax(0, 1fr) auto auto; }
   .entry-row-trigger .list-date { grid-column: 1; }

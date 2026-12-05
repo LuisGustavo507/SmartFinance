@@ -43,7 +43,7 @@ mais amplo; este README descreve o que o código faz e como executá-lo.
 | `PUT /api/entries/series/{seriesId}/occurrences/{occurrenceNumber}` | Edita esta ocorrência e as futuras `PREVISTO` da série → `200` com as ocorrências atualizadas; base não editável → `409` |
 | `POST /api/entries/{id}/cancel` | Cancela lançamento `PREVISTO` ou `EFETIVADO` próprio do mês atual ou futuro → `204`; cancelado ou mês encerrado → `409` |
 | `PUT /api/entries/{id}/entity` | `{ "entityId": 5 }` ou `{ "entityId": null }` → corrige **somente** a entidade do lançamento, inclusive já efetivado, enquanto seu mês estiver aberto; encerrado → `409`; alheio/inexistente → `404` |
-| `GET /api/entries?month=YYYY-MM[&entityId=ID]` | Realizados e previstos do usuário no mês de referência; exclui cancelados |
+| `GET /api/entries?month=YYYY-MM[&entityId=ID]` | Realizados e previstos do usuário no mês de referência, da maior para a menor data exibida (ocorrência do efetivado ou previsão do previsto); exclui cancelados |
 | `GET /api/entries/recent` | Até 10 lançamentos `EFETIVADO` do usuário, do mais recente para o mais antigo pela data de ocorrência (mesma data exibida na Home); exclui previstos e cancelados |
 | `POST /api/payables` | `{ "categoryId", "entityId"?, "description"?, "necessity", "amount", "dueOn" }` → `201`; obrigação sem conta pagadora e sem débito no saldo |
 | `POST /api/payables/series` | Dados de obrigação mais `totalOccurrences` (1 a 120) → `201` com todas as ocorrências; datas mensais e criação atômica |
@@ -597,7 +597,7 @@ O app é mobile-first e usa rotas com carregamento sob demanda:
 | `/login` | Cadastro e login; usuário autenticado é redirecionado para a home |
 | `/` | Home com os 10 lançamentos efetivados mais recentes e o resumo do mês selecionado (receitas, despesas e resultado) no mesmo critério da Relação Anual |
 | `/carteiras` | Cadastro, renomeação e saldo estimado de cada carteira |
-| `/lancamentos` | Registro e lista por mês, previsões, séries finitas e detalhes/edição em modal |
+| `/lancamentos` | Lista do mês em largura total, registro em modal, previsões, séries finitas e edição direta em modal |
 | `/cartoes` | Cadastro, edição e ativação de cartões |
 | `/faturas` | Faturas por cartão e mês, gastos e total bruto, estorno, créditos e pagamento |
 | `/transferencias` | Transferência entre carteiras e listagem do mês UTC |
@@ -624,8 +624,12 @@ resumo reutiliza a Relação Anual, portanto inclui receitas previstas, despesas
 de cartão e contas a pagar quitadas no mês do pagamento. O mês da home é
 independente do mês de `/lancamentos`: mudar um não altera o outro. Em
 `/lancamentos`, a seleção do mês e a lista não exibem filtro por entidade nem
-resumo duplicado: clicar em uma linha abre detalhes, edição e alteração da
-entidade quando o mês está aberto.
+resumo duplicado: a lista ocupa toda a largura, mostra a conta financeira de
+cada lançamento e abre a edição diretamente ao clicar na linha. O botão
+**Registrar lançamento** abre o formulário em modal; ao salvar com sucesso, o
+modal fecha e a lista confirma a ação. Meses encerrados abrem em modo somente
+leitura, e a edição de série permite escolher a ocorrência e consultar as
+demais dentro do próprio modal.
 Na Relação Anual, o filtro de meses permanece ao mudar de página ou ano
 e depois de reabrir o navegador no mesmo dispositivo. Sem seleção salva,
 os doze meses aparecem; **Todos os meses** apaga a preferência. Somente

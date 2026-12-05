@@ -407,8 +407,8 @@ class EntryIntegrationTests {
                 """, ownerId, expense, wallet);
         mvc.perform(get("/api/entries?month=2026-01").cookie(owner))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[2].description").value("Legada"))
-                .andExpect(jsonPath("$[2].necessity").isEmpty());
+                .andExpect(jsonPath("$[0].description").value("Legada"))
+                .andExpect(jsonPath("$[0].necessity").isEmpty());
         mvc.perform(get("/api/monthly-summary?month=2026-01").cookie(owner))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.necessityTotals.length()").value(2))
@@ -451,8 +451,9 @@ class EntryIntegrationTests {
         mvc.perform(get("/api/entries?month=2026-01").cookie(access))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(2))
-                .andExpect(jsonPath("$[0].description").value("Compra antiga"))
-                .andExpect(jsonPath("$[1].kind").value("RECEITA"));
+                .andExpect(jsonPath("$[0].description").value("Reembolso"))
+                .andExpect(jsonPath("$[0].kind").value("RECEITA"))
+                .andExpect(jsonPath("$[1].description").value("Compra antiga"));
         mvc.perform(get("/api/entries?month=2026-02").cookie(access))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1));
@@ -507,6 +508,46 @@ class EntryIntegrationTests {
                 FROM lancamento_financeiro
                 WHERE owner_user_id = ? AND descricao = 'Compra antiga'
                 """, Boolean.class, owner)).isTrue();
+    }
+
+    @Test
+    void listsTheMonthFromTheHighestDisplayedDateIncludingPlannedEntries() throws Exception {
+        Cookie csrf = csrf();
+        int owner = register(csrf, "entry-order@example.test");
+        Cookie access = login(csrf, "entry-order@example.test");
+        int wallet = wallet(csrf, access, "Carteira ordem");
+        int category = category(csrf, access, "Ordem", "DESPESA");
+        jdbc.update("""
+                INSERT INTO lancamento_financeiro
+                (owner_user_id, categoria_id, conta_financeira_id, descricao,
+                 valor, mes_referencia, data_ocorrencia, efetivado_em, status, criado_em)
+                VALUES (?, ?, ?, 'Realizado dia 1', ?, ?, ?, ?, 'EFETIVADO', ?)
+                """, owner, category, wallet, new BigDecimal("1.00"),
+                LocalDate.of(2026, 5, 1), LocalDate.of(2026, 5, 1),
+                OffsetDateTime.now(), OffsetDateTime.now());
+        jdbc.update("""
+                INSERT INTO lancamento_financeiro
+                (owner_user_id, categoria_id, conta_financeira_id, descricao,
+                 valor, mes_referencia, data_ocorrencia, efetivado_em, status, criado_em)
+                VALUES (?, ?, ?, 'Realizado dia 10', ?, ?, ?, ?, 'EFETIVADO', ?)
+                """, owner, category, wallet, new BigDecimal("2.00"),
+                LocalDate.of(2026, 5, 1), LocalDate.of(2026, 5, 10),
+                OffsetDateTime.now(), OffsetDateTime.now());
+        jdbc.update("""
+                INSERT INTO lancamento_financeiro
+                (owner_user_id, categoria_id, conta_financeira_id, descricao,
+                 valor, mes_referencia, data_prevista, status, criado_em)
+                VALUES (?, ?, ?, 'Previsto dia 20', ?, ?, ?, 'PREVISTO', ?)
+                """, owner, category, wallet, new BigDecimal("3.00"),
+                LocalDate.of(2026, 5, 1), LocalDate.of(2026, 5, 20),
+                OffsetDateTime.now());
+
+        mvc.perform(get("/api/entries?month=2026-05").cookie(access))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(3))
+                .andExpect(jsonPath("$[0].description").value("Previsto dia 20"))
+                .andExpect(jsonPath("$[1].description").value("Realizado dia 10"))
+                .andExpect(jsonPath("$[2].description").value("Realizado dia 1"));
     }
 
     @Test

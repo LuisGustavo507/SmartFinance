@@ -1,4 +1,4 @@
-import { afterNextRender, Component, inject, Injector, signal } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
@@ -6,7 +6,7 @@ import { CardModule } from 'primeng/card';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
 import { FinanceStore } from '../finance-store';
-import { Counterparty, Entry } from '../api';
+import { Entry } from '../api';
 import { money, monthLabel, necessityLabel, shortDate } from '../format';
 import { DateField } from '../date-field';
 import { MaintenanceDialog } from '../maintenance-dialog';
@@ -26,27 +26,34 @@ import { ActionConfirmation } from '../action-confirmation';
 export class EntriesPage {
   readonly store = inject(FinanceStore);
   private readonly confirmation = inject(ActionConfirmation);
-  private readonly injector = inject(Injector);
   readonly money = money;
   readonly monthLabel = monthLabel;
   readonly shortDate = shortDate;
   readonly necessityLabel = necessityLabel;
   readonly numberIsInteger = Number.isInteger;
   attempted = false;
-  selectedEntryId: number | null = null;
-  readonly detailMode = signal<'view' | 'edit' | 'entity' | 'series'>('view');
+  readonly createOpen = signal(false);
+  readonly editOpen = signal(false);
+  readonly selectedEntryId = signal<number | null>(null);
+  readonly editingEntry = signal<Entry | null>(null);
   readonly modalSeries = signal<Entry[]>([]);
-  modalSeriesId: number | null = null;
-  seriesOriginEntryId: number | null = null;
+  readonly seriesOpen = signal(false);
   readonly seriesLoading = signal(false);
   readonly confirmingEdit = signal(false);
+  private seriesRequest = 0;
+  occurrenceSelection: number | null = null;
   entryActionNotice = '';
 
   changeMonth(month: string): void {
-    this.closeEntry();
+    this.closeEdit();
+    this.createOpen.set(false);
     this.entryActionNotice = '';
     this.store.selectedMonth = month;
     void this.store.loadEntries();
+  }
+
+  walletName(id: number): string {
+    return this.store.wallets().find(wallet => wallet.id === id)?.name ?? 'Conta não encontrada';
   }
 
   occurrencesLabel(): string {
@@ -54,11 +61,34 @@ export class EntriesPage {
     return count === 1 ? '1 ocorrência gerada' : `${count} ocorrências geradas`;
   }
 
+  modalOccurrencesLabel(): string {
+    const count = this.modalSeries().length;
+    return count === 1 ? '1 ocorrência gerada' : `${count} ocorrências geradas`;
+  }
+
+  openCreate(): void {
+    this.attempted = false;
+    this.store.error.set('');
+    this.store.entryWarning.set('');
+    this.store.notice.set('');
+    this.createOpen.set(true);
+  }
+
+  closeCreate(): void {
+    this.attempted = false;
+    this.store.error.set('');
+    this.store.entryWarning.set('');
+    this.store.notice.set('');
+    this.createOpen.set(false);
+  }
+
   async submit(): Promise<void> {
     this.attempted = true;
-    await this.store.createEntry();
-    if (this.store.notice()) this.attempted = false;
-    if (this.store.entryPaymentMethod === 'wallet' && this.store.selectedSeriesId() !== null) this.focusSeries();
+    const created = await this.store.createEntry();
+    if (!created) return;
+    this.attempted = false;
+    this.createOpen.set(false);
+    this.entryActionNotice = this.store.notice();
   }
 
   paymentChanged(): void {
@@ -70,42 +100,57 @@ export class EntriesPage {
     this.store.notice.set('');
   }
 
-  async openSeries(id: number): Promise<void> {
-    await this.store.showSeries(id);
-    this.focusSeries();
-  }
-
-  selectedEntry(): Entry | undefined {
-    return this.store.entries().find(entry => entry.id === this.selectedEntryId)
-      ?? this.modalSeries().find(entry => entry.id === this.selectedEntryId)
-      ?? this.store.selectedSeries().find(entry => entry.id === this.selectedEntryId);
-  }
-
-  openEntry(entry: Entry, trigger?: EventTarget | null): void {
+  async openEntry(entry: Entry, trigger?: EventTarget | null): Promise<void> {
+    if (this.store.busy()) return;
+    ++this.seriesRequest;
+    this.seriesLoading.set(false);
     if (trigger instanceof HTMLElement) trigger.focus();
     this.store.error.set('');
     this.store.notice.set('');
+    this.store.editWarning.set('');
     this.entryActionNotice = '';
-    this.selectedEntryId = entry.id;
-    this.detailMode.set('view');
-    if (this.modalSeriesId === entry.seriesId) this.focusModal('.entry-back-to-series');
+    this.selectedEntryId.set(entry.id);
+    this.editingEntry.set(entry);
+    this.occurrenceSelection = entry.id;
+    this.modalSeries.set([]);
+    this.seriesOpen.set(false);
+    this.store.startEditEntry(entry, true);
+    this.editOpen.set(true);
+    if (entry.seriesId !== null) {
+      await this.ensureSeries(entry.seriesId);
+    }
   }
 
-  closeEntry(): void {
+  closeEdit(): void {
+    ++this.seriesRequest;
+    this.seriesLoading.set(false);
     this.store.cancelEntryEdit();
-    this.store.editingEntryEntityId = null;
-    this.selectedEntryId = null;
-    this.detailMode.set('view');
-    this.modalSeriesId = null;
-    this.seriesOriginEntryId = null;
+    this.selectedEntryId.set(null);
+    this.editingEntry.set(null);
     this.modalSeries.set([]);
+    this.seriesOpen.set(false);
+    this.occurrenceSelection = null;
+    this.store.editWarning.set('');
+    this.editOpen.set(false);
+  }
+
+  editReadOnly(): boolean {
+    const entry = this.editingEntry();
+    return !entry || !this.store.entryCanChange(entry);
+  }
+
+  editDisabled(): boolean {
+    if (this.editReadOnly()) return true;
+    return this.store.editWalletId === null || this.store.editCategoryId === null
+      || this.store.editAmount === null
+      || !this.store.editExpectedOn
+      || (this.store.editCategoryIsExpense() && !this.store.editingEntryUnclassified
+        && this.store.editNecessity === null);
   }
 
   readonly entryDetailsDirty = (): boolean => {
-    const entry = this.selectedEntry();
-    if (!entry) return false;
-    if (this.detailMode() === 'entity') return this.entryEntityDirty();
-    if (this.detailMode() !== 'edit') return false;
+    const entry = this.editingEntry();
+    if (!entry || this.editReadOnly()) return false;
     return this.store.editWalletId !== entry.walletId
       || this.store.editCategoryId !== entry.categoryId
       || this.store.editNecessity !== entry.necessity
@@ -115,42 +160,35 @@ export class EntriesPage {
       || this.store.editExpectedOn !== (entry.occurredOn ?? entry.expectedOn);
   };
 
-  modalOccurrencesLabel(): string {
-    const count = this.modalSeries().length;
-    return count === 1 ? '1 ocorrência gerada' : `${count} ocorrências geradas`;
+  async toggleSeries(): Promise<void> {
+    this.seriesOpen.update(open => !open);
+    if (this.seriesOpen() && this.modalSeries().length === 0) {
+      const seriesId = this.editingEntry()?.seriesId;
+      if (seriesId !== null && seriesId !== undefined) await this.ensureSeries(seriesId);
+    }
   }
 
-  backToSeries(): void {
-    this.store.error.set('');
-    this.detailMode.set('series');
-    this.focusModal(`.modal-series-list [data-entry-id="${this.selectedEntryId}"]`);
-  }
-
-  backToOriginalEntry(): void {
-    this.selectedEntryId = this.seriesOriginEntryId;
-    this.detailMode.set('view');
-    this.focusModal('.entry-back-to-series');
-  }
-
-  async backToDetails(): Promise<void> {
-    if (this.store.busy()) return;
+  async changeOccurrence(value: number, select: HTMLSelectElement): Promise<void> {
+    const occurrence = this.modalSeries().find(item => item.id === Number(value));
+    if (!occurrence || occurrence.id === this.selectedEntryId() || this.store.busy()) return;
+    const previousId = this.selectedEntryId();
     if (this.entryDetailsDirty() && !await this.confirmation.ask('Descartar alterações',
-      'Descartar as alterações não salvas?', 'Descartar')) return;
-    this.store.cancelEntryEdit();
-    this.store.editingEntryEntityId = null;
-    this.store.error.set('');
-    this.detailMode.set('view');
-  }
-
-  startEdit(entry: Entry): void {
-    this.store.startEditEntry(entry);
-    if (this.store.editingEntryId() === entry.id) this.detailMode.set('edit');
+      'Descartar as alterações não salvas?', 'Descartar')) {
+      this.occurrenceSelection = previousId;
+      select.value = String(previousId);
+      return;
+    }
+    if (!this.editOpen() || this.selectedEntryId() !== previousId) return;
+    this.selectedEntryId.set(occurrence.id);
+    this.editingEntry.set(occurrence);
+    this.occurrenceSelection = occurrence.id;
+    this.store.startEditEntry(occurrence, true);
   }
 
   async saveEdit(scope: 'single' | 'future'): Promise<void> {
     const editingId = this.store.editingEntryId();
     if (editingId === null || this.store.busy() || this.confirmingEdit() || this.editDisabled()) return;
-    const entry = this.selectedEntry();
+    const entry = this.editingEntry();
     const description = entry?.description || 'Sem descrição';
     const message = scope === 'future'
       ? `Salvar as alterações em “${description}” e nas ocorrências futuras ainda previstas da série?`
@@ -164,88 +202,41 @@ export class EntriesPage {
     } finally {
       this.confirmingEdit.set(false);
     }
-    if (!confirmed || this.store.editingEntryId() !== editingId || this.detailMode() !== 'edit') return;
+    if (!confirmed || this.store.editingEntryId() !== editingId) return;
     await this.store.saveEntryEdit(scope);
     if (this.store.editingEntryId() === null) {
-      if (this.modalSeriesId !== null) {
-        const occurrences = await this.store.fetchSeries(this.modalSeriesId);
-        if (occurrences) this.modalSeries.set(occurrences);
-      }
-      this.detailMode.set('view');
-      if (!this.selectedEntry()) {
-        this.entryActionNotice = this.store.notice();
-        this.closeEntry();
-      }
+      this.entryActionNotice = this.store.notice();
+      this.closeEdit();
     }
   }
 
-  async cancelSelectedEntry(entry: Entry): Promise<void> {
+  async cancelSelectedEntry(): Promise<void> {
+    const entry = this.editingEntry();
+    if (!entry) return;
     await this.store.cancelEntry(entry);
     if (this.store.notice() === 'Lançamento cancelado.') {
       this.entryActionNotice = 'Lançamento cancelado.';
-      this.closeEntry();
+      this.closeEdit();
     }
   }
 
-  async openEntrySeries(id: number): Promise<void> {
+  private async ensureSeries(seriesId: number): Promise<void> {
+    const cached = this.store.selectedSeriesId() === seriesId ? this.store.selectedSeries() : [];
+    if (cached.length > 0) {
+      this.modalSeries.set(cached);
+      return;
+    }
     if (this.seriesLoading()) return;
-    const originEntryId = this.selectedEntryId;
+    const request = ++this.seriesRequest;
     this.seriesLoading.set(true);
     try {
-      const occurrences = await this.store.fetchSeries(id);
-      if (occurrences && this.selectedEntryId === originEntryId && originEntryId !== null) {
-        this.seriesOriginEntryId = originEntryId;
-        this.modalSeriesId = id;
+      const occurrences = await this.store.fetchSeries(seriesId);
+      if (request === this.seriesRequest && occurrences && this.editOpen()
+        && this.editingEntry()?.seriesId === seriesId) {
         this.modalSeries.set(occurrences);
-        this.detailMode.set('series');
-        this.focusModal('.modal-series-list .entry-row-trigger');
       }
     } finally {
-      this.seriesLoading.set(false);
-    }
-  }
-
-  editDisabled(): boolean {
-    return this.store.editWalletId === null || this.store.editCategoryId === null
-      || this.store.editAmount === null
-      || !this.store.editExpectedOn
-      || (this.store.editCategoryIsExpense() && !this.store.editingEntryUnclassified
-        && this.store.editNecessity === null);
-  }
-
-  entryEntityChoices(entry: Entry): Counterparty[] {
-    return this.store.counterparties().filter(entity =>
-      entity.active || entity.id === entry.entityId);
-  }
-
-  readonly entryEntityDirty = (): boolean => {
-    const entry = this.selectedEntry();
-    return !!entry && this.store.entryEntitySelection !== entry.entityId;
-  };
-
-  openEntryEntityEditor(entry: Entry): void {
-    this.store.startEntryEntityEdit(entry);
-    if (this.store.editingEntryEntityId === entry.id) this.detailMode.set('entity');
-  }
-
-  async saveEntryEntity(): Promise<void> {
-    await this.store.saveEntryEntity();
-    if (this.store.editingEntryEntityId === null) this.detailMode.set('view');
-  }
-
-  private focusSeries(): void {
-    this.scrollTo('series-details');
-  }
-
-  private focusModal(selector: string): void {
-    afterNextRender(() => document.querySelector<HTMLElement>(`.p-dialog ${selector}`)?.focus(),
-      { injector: this.injector });
-  }
-
-  private scrollTo(id: string): void {
-    const element = document.getElementById(id);
-    if (element && typeof element.scrollIntoView === 'function') {
-      element.scrollIntoView({ block: 'start' });
+      if (request === this.seriesRequest) this.seriesLoading.set(false);
     }
   }
 }

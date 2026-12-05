@@ -20,8 +20,8 @@ export class DateField implements ControlValueAccessor {
   @Input({ required: true }) inputId = '';
   @Input() month = false;
   @Input() time = false;
+  @Input() disabled = false;
   date: Date | null = null;
-  disabled = false;
   private onChange: (value: string) => void = () => {};
   onTouched: () => void = () => {};
 

@@ -117,7 +117,7 @@ class JpaEntryStore implements EntryStore {
                       and l.mesReferencia = :month
                       and l.status <> 'CANCELADO'
                 """ + (entityId == null ? "" : " and l.entidadeId = :entityId\n")
-                + " order by l.dataOcorrencia, l.id";
+                + " order by coalesce(l.dataOcorrencia, l.dataPrevista) desc, l.id desc";
         var typedQuery = entityManager.createQuery(query, Object[].class)
                 .setParameter("ownerId", ownerUserId)
                 .setParameter("month", firstDayOfMonth);

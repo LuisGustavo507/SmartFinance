@@ -484,31 +484,31 @@ export class FinanceStore {
     }
   }
 
-  async createEntry(): Promise<void> {
-    if (this.busy()) return;
+  async createEntry(): Promise<boolean> {
+    if (this.busy()) return false;
     if (this.entryPaymentMethod === 'card') {
       this.error.set('');
       this.notice.set('');
       if (this.purchaseCardId === null || !this.cards().some(card =>
         card.id === this.purchaseCardId && card.active)) {
         this.error.set('Selecione um cartão ativo.');
-        return;
+        return false;
       }
       if (this.entryCategoryId === null || !this.entryCategoryIsExpense()
         || this.entryAmount === null || this.entryAmount <= 0 || !this.entryDate
         || this.entryNecessity === null) {
         this.error.set('Informe categoria de despesa, necessidade, valor e data da compra.');
-        return;
+        return false;
       }
       if (this.purchaseInstallments === null || !Number.isInteger(this.purchaseInstallments)
         || this.purchaseInstallments < 1 || this.purchaseInstallments > 120) {
         this.error.set('Informe entre 1 e 120 parcelas.');
-        return;
+        return false;
       }
       const purchaseTotal = this.cardPurchaseTotal();
       if (purchaseTotal === null) {
         this.error.set('O valor total calculado é alto demais para registrar a compra.');
-        return;
+        return false;
       }
       this.purchaseCategoryId = this.entryCategoryId;
       this.purchaseNecessity = this.entryNecessity;
@@ -517,46 +517,46 @@ export class FinanceStore {
       this.purchaseDate = this.entryDate;
       this.purchaseEntityId = this.entryEntityId;
       this.purchaseNewEntityName = this.entryNewEntityName;
-      await this.registerCardPurchase();
-      if (this.notice() === 'Compra registrada no cartão.') {
+      const created = await this.registerCardPurchase();
+      if (created) {
         this.entryDescription = '';
         this.entryAmount = null;
         this.entryNewEntityName = '';
         this.notice.set(`Compra registrada. Primeira parcela em ${this.statementMonth}. Consulte a página Faturas.`);
       }
-      return;
+      return created;
     }
     this.error.set('');
     this.entryWarning.set('');
     this.notice.set('');
     if (this.entryCategoryIsExpense() && this.entryNecessity === null) {
       this.entryWarning.set('Classifique a necessidade da despesa.');
-      return;
+      return false;
     }
     if (this.entryWalletId === null || this.entryCategoryId === null
       || this.entryAmount === null || this.entryAmount <= 0 || !this.entryDate) {
       this.entryWarning.set('Informe carteira, categoria, valor e data do fato.');
-      return;
+      return false;
     }
     const wallet = this.wallets().find(item => item.id === this.entryWalletId);
     if (wallet && this.entryDate < wallet.initialBalanceDate) {
       this.entryWarning.set('Escolha uma data a partir do início do saldo da carteira.');
-      return;
+      return false;
     }
     const today = this.currentBusinessDate();
     if (this.entryMode === 'realized' && this.entryDate > today) {
       this.entryWarning.set('Um lançamento que já ocorreu não pode ter data futura.');
-      return;
+      return false;
     }
     if (this.entryMode !== 'realized' && this.entryDate <= today) {
       this.entryWarning.set('Para uma previsão, escolha uma data futura.');
-      return;
+      return false;
     }
     if (this.entryMode === 'series' &&
       (this.seriesCount === null || !Number.isInteger(this.seriesCount)
         || this.seriesCount < 1 || this.seriesCount > 120)) {
       this.entryWarning.set('Informe entre 1 e 120 ocorrências mensais.');
-      return;
+      return false;
     }
     this.busy.set(true);
     let created = false;
@@ -592,17 +592,21 @@ export class FinanceStore {
       this.selectedMonth = this.entryDate.slice(0, 7);
       this.filterEntityId = null;
       await this.reloadMonth();
-      this.notice.set(this.entryMode === 'series' ? 'Série criada. Confira as ocorrências abaixo.'
+      this.notice.set(this.entryMode === 'series' ? 'Série criada.'
         : 'Lançamento registrado. Ele já aparece na lista do mês.');
+      return true;
     } catch (error) {
       if (created) {
         this.notice.set('Lançamento registrado.');
         this.error.set('O lançamento foi salvo, mas não foi possível atualizar a lista. Recarregue a página.');
-      } else if (error instanceof HttpErrorResponse && (error.status === 400 || error.status === 409)) {
+        return true;
+      }
+      if (error instanceof HttpErrorResponse && (error.status === 400 || error.status === 409)) {
         this.entryWarning.set(this.entryValidationMessage(error) ?? 'Revise os dados do lançamento.');
       } else {
         this.error.set(this.message(error, 'Não foi possível registrar o lançamento.'));
       }
+      return false;
     } finally {
       this.busy.set(false);
     }
@@ -652,8 +656,8 @@ export class FinanceStore {
     return this.categories().find(category => category.id === this.editCategoryId)?.kind === 'DESPESA';
   }
 
-  startEditEntry(entry: Entry): void {
-    if (!this.entryCanChange(entry)) return;
+  startEditEntry(entry: Entry, force = false): void {
+    if (!force && !this.entryCanChange(entry)) return;
     this.error.set('');
     this.editWarning.set('');
     this.notice.set('');
@@ -1195,18 +1199,18 @@ export class FinanceStore {
     }
   }
 
-  async registerCardPurchase(): Promise<void> {
-    if (this.busy()) return;
+  async registerCardPurchase(): Promise<boolean> {
+    if (this.busy()) return false;
     this.error.set('');
     if (this.purchaseCardId === null || this.purchaseCategoryId === null
       || this.purchaseAmount === null || this.purchaseAmount <= 0 || !this.purchaseDate) {
       this.error.set('Informe cartão, categoria, valor e data da compra.');
-      return;
+      return false;
     }
     if (this.purchaseInstallments === null || this.purchaseInstallments < 1
       || this.purchaseInstallments > 120 || !Number.isInteger(this.purchaseInstallments)) {
       this.error.set('Informe entre 1 e 120 parcelas.');
-      return;
+      return false;
     }
     this.busy.set(true);
     let created = false;
@@ -1233,15 +1237,19 @@ export class FinanceStore {
       if (this.cardsLoadFailed()) {
         this.error.set('A compra foi salva, mas não foi possível atualizar as faturas. Tente novamente na página Faturas.');
       }
+      return true;
     } catch (error) {
       if (created) {
         this.notice.set('Compra registrada no cartão.');
         this.error.set('A compra foi salva, mas não foi possível atualizar os dados da tela. Recarregue a página.');
-      } else if (error instanceof HttpErrorResponse && error.status === 409) {
+        return true;
+      }
+      if (error instanceof HttpErrorResponse && error.status === 409) {
         this.error.set('O ciclo da fatura já foi encerrado ou o cartão está inativo.');
       } else {
         this.error.set(this.message(error, 'Não foi possível registrar a compra.'));
       }
+      return false;
     } finally {
       this.busy.set(false);
     }

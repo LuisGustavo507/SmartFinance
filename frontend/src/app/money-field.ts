@@ -18,8 +18,8 @@ export class MoneyField implements ControlValueAccessor {
   @Input({ required: true }) inputId = '';
   @Input() ariaLabel = '';
   @Input() allowNegative = false;
+  @Input() disabled = false;
   display = '';
-  disabled = false;
   private onChange: (value: number | null) => void = () => {};
   onTouched: () => void = () => {};
 
