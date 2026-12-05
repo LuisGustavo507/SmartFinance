@@ -44,7 +44,7 @@ mais amplo; este README descreve o que o código faz e como executá-lo.
 | `POST /api/entries/{id}/cancel` | Cancela lançamento `PREVISTO` ou `EFETIVADO` próprio do mês atual ou futuro → `204`; cancelado ou mês encerrado → `409` |
 | `PUT /api/entries/{id}/entity` | `{ "entityId": 5 }` ou `{ "entityId": null }` → corrige **somente** a entidade do lançamento, inclusive já efetivado, enquanto seu mês estiver aberto; encerrado → `409`; alheio/inexistente → `404` |
 | `GET /api/entries?month=YYYY-MM[&entityId=ID]` | Realizados e previstos do usuário no mês de referência; exclui cancelados |
-| `GET /api/entries/recent` | Até 10 lançamentos `EFETIVADO` do usuário, do mais recente para o mais antigo por `efetivado_em` (com `criado_em` como reserva); exclui previstos e cancelados |
+| `GET /api/entries/recent` | Até 10 lançamentos `EFETIVADO` do usuário, do mais recente para o mais antigo pela data de ocorrência (mesma data exibida na Home); exclui previstos e cancelados |
 | `POST /api/payables` | `{ "categoryId", "entityId"?, "description"?, "necessity", "amount", "dueOn" }` → `201`; obrigação sem conta pagadora e sem débito no saldo |
 | `POST /api/payables/series` | Dados de obrigação mais `totalOccurrences` (1 a 120) → `201` com todas as ocorrências; datas mensais e criação atômica |
 | `GET /api/payables/series/{seriesId}` | Série completa do usuário, inclusive quitadas e canceladas; alheia/inexistente → `404` |
@@ -618,7 +618,7 @@ crédito, registra compras no cartão à vista ou parceladas em Lançamentos, ac
 as faturas por cartão e mês em Faturas e paga as faturas fechadas,
 cria/lista transferências por
 mês UTC. A home mostra os 10 lançamentos efetivados mais recentes, ordenados
-por `efetivado_em`, com data efetiva, descrição, conta financeira, entidade e
+pela data de ocorrência exibida, com descrição, conta financeira, entidade e
 valor, além do resumo do mês selecionado: receitas, despesas e resultado. Esse
 resumo reutiliza a Relação Anual, portanto inclui receitas previstas, despesas
 de cartão e contas a pagar quitadas no mês do pagamento. O mês da home é

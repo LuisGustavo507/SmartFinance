@@ -510,7 +510,7 @@ class EntryIntegrationTests {
     }
 
     @Test
-    void listsTheTenMostRecentRealizedEntriesByEffectiveMoment() throws Exception {
+    void listsTheTenMostRecentRealizedEntriesByOccurrenceDate() throws Exception {
         Cookie csrf = csrf();
         int ownerId = register(csrf, "entry-recent@example.test");
         int otherId = register(csrf, "entry-recent-other@example.test");
@@ -529,10 +529,12 @@ class EntryIntegrationTests {
                             "10.00", "2026-01-%02d".formatted(day),
                             isIncome ? null : "NECESSARIA"))
                     .andExpect(status().isCreated()).andReturn();
+            // Deliberately invert the effective moment: the oldest occurrence must
+            // still appear last, proving the list follows the displayed date.
             jdbc.update("""
                     UPDATE lancamento_financeiro SET efetivado_em = ?::timestamptz
                     WHERE id = ?
-                    """, "2026-01-%02dT12:00:00Z".formatted(day), id(created));
+                    """, "2026-01-%02dT12:00:00Z".formatted(13 - day), id(created));
         }
         mvc.perform(post("/api/entries/planned").cookie(csrf, owner)
                         .header("X-XSRF-TOKEN", csrf.getValue())

@@ -141,7 +141,8 @@ class JpaEntryStore implements EntryStore {
                 left join Entidade e
                     on e.id = l.entidadeId and e.ownerUserId = l.ownerUserId
                 where l.ownerUserId = :ownerId and l.status = 'EFETIVADO'
-                order by coalesce(l.efetivadoEm, l.criadoEm) desc, l.id desc
+                order by l.dataOcorrencia desc, coalesce(l.efetivadoEm, l.criadoEm) desc,
+                         l.id desc
                 """, Object[].class)
                 .setParameter("ownerId", ownerUserId)
                 .setMaxResults(limit)
