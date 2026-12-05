@@ -139,6 +139,26 @@ O consumo do convite é atômico com o cadastro; não reutilize emails que já
 tenham `usado_em`. Não habilite **Public Access / TCP Proxy** no banco só
 para administrar convites.
 
+## Consultar o banco no DBeaver
+
+Com o CLI autenticado e vinculado ao projeto, abra o túnel privado em um
+terminal e deixe-o aberto enquanto usa o DBeaver:
+
+```bash
+./deploy/railway-tunnel.sh
+```
+
+O script usa `railway connect Postgres --ssh --tunnel-only` em
+`127.0.0.1:5433` (ajustável com `-p`/`RAILWAY_TUNNEL_PORT`, `-s` para o
+serviço e `-e` para o ambiente). O Railway imprime host, porta, usuário,
+senha e database; no DBeaver, crie uma conexão PostgreSQL com esses dados.
+`Ctrl+C` encerra o túnel e fecha a porta local.
+
+A senha aparece apenas no terminal local: não a salve no repositório nem
+habilite **Public Access / TCP Proxy** no banco. Se a porta padrão estiver
+ocupada, use por exemplo `./deploy/railway-tunnel.sh -p 5434` e ajuste a
+porta no DBeaver.
+
 ## Backup externo
 
 O Hobby não oferece backup gerenciado. O banco é copiado para fora da
