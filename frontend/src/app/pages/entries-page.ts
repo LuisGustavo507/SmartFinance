@@ -39,6 +39,7 @@ export class EntriesPage {
   modalSeriesId: number | null = null;
   seriesOriginEntryId: number | null = null;
   readonly seriesLoading = signal(false);
+  readonly confirmingEdit = signal(false);
   entryActionNotice = '';
 
   changeMonth(month: string): void {
@@ -147,6 +148,23 @@ export class EntriesPage {
   }
 
   async saveEdit(scope: 'single' | 'future'): Promise<void> {
+    const editingId = this.store.editingEntryId();
+    if (editingId === null || this.store.busy() || this.confirmingEdit() || this.editDisabled()) return;
+    const entry = this.selectedEntry();
+    const description = entry?.description || 'Sem descrição';
+    const message = scope === 'future'
+      ? `Salvar as alterações em “${description}” e nas ocorrências futuras ainda previstas da série?`
+      : `Salvar as alterações em “${description}” somente nesta ocorrência?`;
+    this.confirmingEdit.set(true);
+    let confirmed: boolean;
+    try {
+      confirmed = await this.confirmation.ask(
+        scope === 'future' ? 'Confirmar edição da série' : 'Confirmar edição do lançamento',
+        message, 'Salvar alterações', false);
+    } finally {
+      this.confirmingEdit.set(false);
+    }
+    if (!confirmed || this.store.editingEntryId() !== editingId || this.detailMode() !== 'edit') return;
     await this.store.saveEntryEdit(scope);
     if (this.store.editingEntryId() === null) {
       if (this.modalSeriesId !== null) {

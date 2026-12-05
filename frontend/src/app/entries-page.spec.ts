@@ -5,6 +5,7 @@ import { EntriesPage } from './pages/entries-page';
 import { FinanceStore } from './finance-store';
 import { vi } from 'vitest';
 import { provideRouter } from '@angular/router';
+import { ActionConfirmation } from './action-confirmation';
 
 const entry = {
   id: 11, ownerUserId: 1, walletId: 3, categoryId: 4,
@@ -253,11 +254,16 @@ describe('EntriesPage', () => {
     expect((document.querySelector('#edit-necessity') as HTMLSelectElement).value)
       .toContain('null');
 
+    const confirmation = vi.spyOn(TestBed.inject(ActionConfirmation), 'ask')
+      .mockResolvedValue(true);
     const saveFuture = vi.spyOn(store, 'saveEntryEdit').mockResolvedValue(undefined);
     const futureButton = [...document.querySelectorAll('.p-dialog button')]
       .find(candidate => candidate.textContent?.includes('Salvar esta e as futuras')) as HTMLButtonElement;
     expect(futureButton).toBeTruthy();
     futureButton.click();
+    await fixture.whenStable();
+    expect(confirmation).toHaveBeenCalledWith('Confirmar edição da série',
+      expect.stringContaining('ocorrências futuras ainda previstas'), 'Salvar alterações', false);
     expect(saveFuture).toHaveBeenCalledWith('future');
 
     const closeEdit = [...document.querySelectorAll('.p-dialog button')]
@@ -278,6 +284,61 @@ describe('EntriesPage', () => {
     expect(dialog.textContent).toContain('31/01/2099');
     expect(dialog.textContent).not.toContain('28/02/2099');
     expect(compiled.querySelector('#series-details')).toBeNull();
+  });
+
+  it('requires confirmation for each edit scope, preserving the form when declined', async () => {
+    const fixture = TestBed.createComponent(EntriesPage);
+    const store = TestBed.inject(FinanceStore);
+    store.entries.set([entry]);
+    fixture.detectChanges();
+    (fixture.nativeElement.querySelector('#entry-list .entry-row-trigger') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    ([...document.querySelectorAll('.p-dialog button')]
+      .find(button => button.textContent?.trim() === 'Editar') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const description = document.querySelector('#edit-description') as HTMLInputElement;
+    description.value = 'Aluguel ajustado';
+    description.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    const confirmation = vi.spyOn(TestBed.inject(ActionConfirmation), 'ask');
+    const save = vi.spyOn(store, 'saveEntryEdit').mockResolvedValue();
+    const dialog = document.querySelector('.p-dialog') as HTMLElement;
+    const future = [...dialog.querySelectorAll('button')]
+      .find(button => button.textContent?.includes('Salvar esta e as futuras')) as HTMLButtonElement;
+    const single = [...dialog.querySelectorAll('button')]
+      .find(button => button.textContent?.includes('Salvar esta ocorrência')) as HTMLButtonElement;
+
+    let decide!: (accepted: boolean) => void;
+    confirmation.mockReturnValueOnce(new Promise(resolve => { decide = resolve; }));
+    future.click();
+    fixture.detectChanges();
+    expect(confirmation).toHaveBeenCalledWith('Confirmar edição da série',
+      expect.stringContaining('ocorrências futuras ainda previstas'), 'Salvar alterações', false);
+    expect(save).not.toHaveBeenCalled();
+    future.click();
+    expect(confirmation).toHaveBeenCalledTimes(1);
+    decide(false);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(save).not.toHaveBeenCalled();
+    expect(store.editingEntryId()).toBe(entry.id);
+    expect((dialog.querySelector('#edit-description') as HTMLInputElement).value).toBe('Aluguel ajustado');
+
+    confirmation.mockResolvedValueOnce(true);
+    single.click();
+    await fixture.whenStable();
+    expect(confirmation).toHaveBeenLastCalledWith('Confirmar edição do lançamento',
+      expect.stringContaining('somente nesta ocorrência'), 'Salvar alterações', false);
+    expect(save).toHaveBeenCalledOnce();
+    expect(save).toHaveBeenCalledWith('single');
+
+    confirmation.mockResolvedValueOnce(true);
+    future.click();
+    await fixture.whenStable();
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(save).toHaveBeenLastCalledWith('future');
   });
 
   it('keeps the details open with an error when the series cannot be loaded', async () => {

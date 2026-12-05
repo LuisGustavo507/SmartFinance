@@ -603,10 +603,10 @@ esquerda; abaixo de 900 px ele vira uma gaveta com botão de menu. A UI obtém
 CSRF, restaura a sessão, cria/lista carteiras, categorias e contrapartes,
 ativa/desativa, renomeia e exclui contrapartes sem vínculos, registra
 receitas/despesas realizadas ou previstas, edita e cancela lançamentos de
-meses ainda abertos (com confirmação antes de cancelar) ou edita esta e as
-futuras previsões de uma série, cria séries
-mensais finitas e consulta suas ocorrências, cadastra cartões de crédito,
-registra compras no cartão à vista ou parceladas em Lançamentos, acompanha
+meses ainda abertos (com confirmação antes de salvar a edição ou cancelar)
+ou edita esta e as futuras previsões de uma série (também com confirmação),
+cria séries mensais finitas e consulta suas ocorrências, cadastra cartões de
+crédito, registra compras no cartão à vista ou parceladas em Lançamentos, acompanha
 as faturas por cartão e mês em Faturas e paga as faturas fechadas,
 cria/lista transferências por
 mês UTC. A home separa receitas, despesas e resultado **efetivados** de
