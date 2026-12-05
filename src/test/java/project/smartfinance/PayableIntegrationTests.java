@@ -305,6 +305,106 @@ class PayableIntegrationTests {
     }
 
     @Test
+    void annualOverviewMovesAdvancePaidSeriesToPaymentMonthAndRestoresReversedPayments()
+            throws Exception {
+        Cookie csrf = csrf();
+        register(csrf, "payable-annual-payment@example.test");
+        Cookie owner = login(csrf, "payable-annual-payment@example.test");
+        int wallet = wallet(csrf, owner, "Conta antecipação");
+        int category = category(csrf, owner, "Empréstimo", "DESPESA");
+        LocalDate paidOn = LocalDate.now(ZoneId.of("America/Sao_Paulo"));
+        LocalDate firstDue = LocalDate.of(paidOn.getYear() + 1, 1, 10);
+        String body = payable(category, null, firstDue, "10.00")
+                .replace("}", ",\"totalOccurrences\":20}");
+        MvcResult created = mvc.perform(mutate(post("/api/payables/series"), csrf, owner)
+                        .content(body))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.length()").value(20)).andReturn();
+        String occurrences = created.getResponse().getContentAsString();
+        int firstId = com.jayway.jsonpath.JsonPath.read(occurrences, "$[0].id");
+        int lastId = com.jayway.jsonpath.JsonPath.read(occurrences, "$[19].id");
+        int dueYear = firstDue.getYear();
+        int paymentYear = paidOn.getYear();
+        int paymentMonth = paidOn.getMonthValue() - 1;
+
+        mvc.perform(get("/api/annual-overview").param("year", String.valueOf(paymentYear))
+                        .cookie(owner))
+                .andExpect(jsonPath("$.expenseTotals[%d]".formatted(paymentMonth)).value(0));
+        mvc.perform(get("/api/annual-overview").param("year", String.valueOf(dueYear))
+                        .cookie(owner))
+                .andExpect(jsonPath("$.expenseTotals[0]").value(10));
+
+        int firstPayment = 0;
+        for (int number = 0; number < 20; number++) {
+            int id = com.jayway.jsonpath.JsonPath.read(occurrences, "$[%d].id".formatted(number));
+            MvcResult payment = mvc.perform(
+                    mutate(post("/api/payables/{id}/payments", id), csrf, owner)
+                            .content("{\"walletId\":%d,\"paidOn\":\"%s\"}"
+                                    .formatted(wallet, paidOn)))
+                    .andExpect(status().isCreated()).andReturn();
+            if (number == 0) firstPayment = id(payment);
+            if (number == 18) {
+                mvc.perform(get("/api/annual-overview")
+                                .param("year", String.valueOf(paymentYear)).cookie(owner))
+                        .andExpect(jsonPath("$.expenseTotals[%d]".formatted(paymentMonth))
+                                .value(190));
+                mvc.perform(get("/api/annual-overview")
+                                .param("year", String.valueOf(dueYear + 1)).cookie(owner))
+                        .andExpect(jsonPath("$.expenseTotals[%d]"
+                                .formatted(firstDue.plusMonths(19).getMonthValue() - 1))
+                                .value(10));
+            }
+        }
+
+        mvc.perform(get("/api/annual-overview").param("year", String.valueOf(paymentYear))
+                        .cookie(owner))
+                .andExpect(jsonPath("$.categories[0].categoryName").value("Empréstimo"))
+                .andExpect(jsonPath("$.categories[0].months[%d]".formatted(paymentMonth))
+                        .value(200))
+                .andExpect(jsonPath("$.expenseTotals[%d]".formatted(paymentMonth)).value(200))
+                .andExpect(jsonPath("$.results[%d]".formatted(paymentMonth)).value(-200));
+        mvc.perform(get("/api/annual-overview").param("year", String.valueOf(dueYear))
+                        .cookie(owner))
+                .andExpect(jsonPath("$.categories").isEmpty())
+                .andExpect(jsonPath("$.expenseTotals[0]").value(0));
+        mvc.perform(get("/api/annual-overview").param("year", String.valueOf(dueYear + 1))
+                        .cookie(owner))
+                .andExpect(jsonPath("$.categories").isEmpty());
+        mvc.perform(get("/api/monthly-summary")
+                        .param("month", firstDue.toString().substring(0, 7)).cookie(owner))
+                .andExpect(jsonPath("$.realizedExpenses").value(10));
+        mvc.perform(get("/api/monthly-summary")
+                        .param("month", paidOn.toString().substring(0, 7)).cookie(owner))
+                .andExpect(jsonPath("$.realizedExpenses").value(0));
+        mvc.perform(get("/api/wallets/{id}", wallet).cookie(owner))
+                .andExpect(jsonPath("$.estimatedBalance").value(-100));
+
+        mvc.perform(mutate(post("/api/payables/{id}/payments/{paymentId}/reverse",
+                        firstId, firstPayment), csrf, owner)
+                        .content("{\"reason\":\"Pagamento lançado por engano\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/annual-overview").param("year", String.valueOf(paymentYear))
+                        .cookie(owner))
+                .andExpect(jsonPath("$.expenseTotals[%d]".formatted(paymentMonth)).value(190));
+        mvc.perform(get("/api/annual-overview").param("year", String.valueOf(dueYear))
+                        .cookie(owner))
+                .andExpect(jsonPath("$.expenseTotals[0]").value(10));
+
+        mvc.perform(mutate(post("/api/payables/{id}/payments", firstId), csrf, owner)
+                        .content("{\"walletId\":%d,\"amount\":15.00,\"paidOn\":\"%s\"}"
+                                .formatted(wallet, paidOn)))
+                .andExpect(status().isCreated());
+        mvc.perform(get("/api/annual-overview").param("year", String.valueOf(paymentYear))
+                        .cookie(owner))
+                .andExpect(jsonPath("$.expenseTotals[%d]".formatted(paymentMonth)).value(205));
+        mvc.perform(get("/api/annual-overview").param("year", String.valueOf(dueYear))
+                        .cookie(owner))
+                .andExpect(jsonPath("$.expenseTotals[0]").value(0));
+        mvc.perform(get("/api/payables/{id}", lastId).cookie(owner))
+                .andExpect(jsonPath("$.status").value("QUITADA"));
+    }
+
+    @Test
     void concurrentPaymentsOnlyCreateOneFinancialOutflow() throws Exception {
         Cookie csrf = csrf();
         int ownerId = register(csrf, "payable-concurrent@example.test");

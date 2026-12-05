@@ -39,6 +39,8 @@ describe('AnnualOverviewPage', () => {
     }
     expect(element.querySelector('.annual-income-rows')?.textContent).toContain('Salário');
     expect(element.querySelector('.annual-expense-rows')?.textContent).toContain('Mercado');
+    expect(element.querySelector('.annual-note')?.textContent)
+      .toContain('Contas a pagar quitadas entram no mês do pagamento');
     expect(element.querySelector('.annual-bottom')?.textContent).toMatch(/R\$\s2\.950,00/);
     expect(element.querySelector('.annual-income-rows')?.textContent).toMatch(/R\$\s0,00/);
     expect(element.querySelectorAll('.section-heading')).toHaveLength(2);

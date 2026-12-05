@@ -43,11 +43,14 @@ class JdbcAnnualOverviewReader implements AnnualOverviewReader {
                             OR (f.status IN ('PROJETADA', 'ABERTA')
                                 AND p.status = 'ATIVA'))
                     UNION ALL
-                    SELECT date_trunc('month', o.data_vencimento)::date,
+                    SELECT date_trunc('month', COALESCE(p.pago_em, o.data_vencimento))::date,
                         o.categoria_id, o.valor
                     FROM conta_pagar o
+                    LEFT JOIN pagamento_conta_pagar p ON p.conta_pagar_id = o.id
+                        AND p.owner_user_id = o.owner_user_id AND p.estornado_em IS NULL
                     WHERE o.owner_user_id = ? AND o.cancelada_em IS NULL
-                        AND o.data_vencimento >= ? AND o.data_vencimento < ?
+                        AND COALESCE(p.pago_em, o.data_vencimento) >= ?
+                        AND COALESCE(p.pago_em, o.data_vencimento) < ?
                 )
                 SELECT m.categoria_id, cat.nome, cat.natureza, m.mes, SUM(m.valor)
                 FROM movimentos m

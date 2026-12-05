@@ -51,6 +51,14 @@ pagar”, regras de faturas e “Resumo mensal”); `PLANO_V1.md`, §§4, 5 e 7.
 
 ## Lacunas e riscos
 
+- **Evolução posterior — contas a pagar antecipadas:** a Relação Anual deixou
+  de seguir o mês do vencimento para contas quitadas; agora usa o mês do
+  pagamento válido e, na ausência dele, o vencimento. Isso atende à visão
+  mensal de pagamentos antecipados, inclusive entre anos, sem duplicar a
+  obrigação. O resumo mensal e seus agrupamentos continuam usando sempre o
+  vencimento: a reconciliação mensal descrita na entrega original acima deixa
+  de valer quando as duas datas pertencem a meses distintos. Não há seletor
+  de modos na tabela.
 - **Verificar ao implantar, se houver integrações externas:** consumidores de
   `/api/reports/*` deixam de funcionar. Nenhum consumidor externo foi verificado
   nesta tarefa; o pedido foi de retirada completa do módulo.

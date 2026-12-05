@@ -58,7 +58,7 @@ mais amplo; este README descreve o que o código faz e como executá-lo.
 | `POST /api/payables/{id}/payments/{paymentId}/reverse` | `{ "reason" }` → `200` com pagamento estornado e histórico; repetição → `409`; restaura pendência e saldo estimado |
 | `GET /api/monthly-summary?month=YYYY-MM` | Totais realizados, previstos, `pendingExpenses` (contas a pagar não quitadas) e resultado projetado do mês, com grupos por necessidade e por categoria |
 | `GET /api/monthly-summary?month=YYYY-MM&entityId=ID` | Mesmos totais **da entidade** (lançamentos, parcelas de cartão e contas a pagar); créditos não são distribuídos |
-| `GET /api/annual-overview?year=YYYY` | Categorias usadas no ano com 12 valores consolidados, totais mensais de receitas e despesas e resultado projetado; ano inválido → `400`. Substitui os endpoints antigos `/api/reports/*` |
+| `GET /api/annual-overview?year=YYYY` | Categorias usadas no ano com 12 valores consolidados, totais mensais de receitas e despesas e resultado projetado; contas a pagar quitadas entram no mês do pagamento, pendentes no vencimento; ano inválido → `400`. Substitui os endpoints antigos `/api/reports/*` |
 | `POST /api/transfers` | `{ "sourceWalletId", "destinationWalletId", "amount", "description", "transferredAt" }` → `201` |
 | `GET /api/transfers?month=YYYY-MM` | Transferências do usuário no mês do instante ocorrido em UTC |
 | `POST /api/cards` | `{ "name", "institutionName", "closingDay", "dueDay", "creditLimit"?, "defaultPaymentWalletId"? }` → `201` com o cartão |
@@ -191,9 +191,11 @@ usada para pagar. Um pagamento tardio pode, assim, alterar o resumo histórico
 do mês do vencimento, mas não o mês de pagamento como despesa adicional.
 Faturas fechadas não pagas continuam em `realizedExpenses` conforme a regra
 anterior: o nome desse indicador não significa exclusivamente dinheiro pago.
-Resumo por categoria e necessidade e a Relação Anual incluem a pendência
-em campo separado. A listagem por mês também expõe atrasadas de meses
-anteriores para que não desapareçam ao trocar o filtro.
+Resumo por categoria e necessidade inclui a pendência em campo separado.
+A Relação Anual conta obrigações pendentes no vencimento e quitadas no mês
+do pagamento válido; por isso pode divergir do resumo mensal para um mês
+quando pagamento e vencimento diferem. A listagem por mês também expõe
+atrasadas de meses anteriores para que não desapareçam ao trocar o filtro.
 
 Estorno de **registro incorreto** de pagamento exige motivo; preserva o
 pagamento original e sua data, marca o estorno e neutraliza o efeito estimado
@@ -423,15 +425,20 @@ de fatura nem outras fontes futuras. A
 filtragem é por mês de referência e proprietário, não pelo mês em que o
 registro foi feito.
 
-A **Relação Anual** (`/api/annual-overview?year=YYYY`) agrega os mesmos
-movimentos por categoria em janeiro–dezembro: valores realizados + previstos
-+ contas a pagar pendentes. Categorias sem uso no ano não aparecem; meses sem
-uso na categoria vêm com zero. `incomeTotals`, `expenseTotals` e `results`
-possuem sempre 12 posições; resultado é receitas menos despesas, igual ao
-`projectedResult` do resumo mensal sem filtro de entidade. Parcelas entram
-no mês da fatura e contas a pagar no vencimento; pagamento não gera segunda
-despesa. Estornos de parcelas fechadas continuam como despesa bruta na
-categoria; créditos não são rateados nem abatidos. Não inclui transferências.
+A **Relação Anual** (`/api/annual-overview?year=YYYY`) agrega por categoria
+em janeiro–dezembro: lançamentos realizados e previstos, parcelas de cartão
+e contas a pagar não canceladas. Contas ainda sem pagamento válido entram
+no mês do vencimento; quitadas entram **somente no mês da data efetiva do
+pagamento** (`pago_em`), inclusive quando cai em outro ano. Se o pagamento
+for estornado, volta a prevalecer o vencimento; nova quitação usa a nova data.
+Categorias sem uso no ano não aparecem; meses sem uso na categoria vêm com
+zero. `incomeTotals`, `expenseTotals` e `results` possuem sempre 12 posições.
+O resultado é receitas menos despesas, mas pode diferir do `projectedResult`
+do resumo mensal quando uma conta for paga em mês diferente do vencimento:
+o resumo mensal continua atribuindo-a ao vencimento. Parcelas de cartão
+continuam no mês da fatura; pagamento de conta não gera segunda despesa.
+Estornos de parcelas fechadas continuam como despesa bruta na categoria;
+créditos não são rateados nem abatidos. Não inclui transferências.
 
 O cadastro normaliza o email para minúsculas; duplicidade responde `409`.
 No beta fechado (`smartfinance.registration.invite-required=true`), apenas
