@@ -131,3 +131,13 @@ fixo de pixels antes de observar as resoluções reais.
 - Testes de componente verificam seleção única e combinada, meses não
   consecutivos, retorno a todos, totais e navegação anual. A interação foi
   conferida no navegador com API simulada; não houve alteração no backend.
+
+### Ajuste posterior — alinhamento e persistência do filtro
+
+- Os nomes dos meses usam a mesma escala dos demais cabeçalhos e alinham-se
+  à direita, na posição dos valores de cada coluna, inclusive nas faixas com
+  rolagem vertical.
+- A preferência por meses é guardada no `localStorage` do navegador ao mudar
+  a seleção, restaurada ao reabrir a página e compartilhada entre os anos.
+  Um valor salvo inválido é ignorado; **Todos os meses** remove a preferência.
+  A seleção é local ao dispositivo/navegador e não contém dados financeiros.

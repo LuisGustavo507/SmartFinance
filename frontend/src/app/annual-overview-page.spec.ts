@@ -4,12 +4,17 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { AnnualOverviewPage } from './pages/annual-overview-page';
 
 describe('AnnualOverviewPage', () => {
+  const monthsKey = 'smartfinance.annual-overview.months';
+
   beforeEach(async () => {
+    localStorage.removeItem(monthsKey);
     await TestBed.configureTestingModule({
       imports: [AnnualOverviewPage],
       providers: [provideHttpClient(), provideHttpClientTesting()]
     }).compileComponents();
   });
+
+  afterEach(() => localStorage.removeItem(monthsKey));
 
   it('shows loading, grouped amounts and the selected year including zero months', async () => {
     const fixture = TestBed.createComponent(AnnualOverviewPage);
@@ -117,10 +122,12 @@ describe('AnnualOverviewPage', () => {
     expect(element.querySelector('.annual-expense-rows')?.textContent).not.toContain('Mercado');
     expect(element.querySelector('.annual-bottom')?.textContent).toMatch(/R\$\s100,00/);
     expect(month('janeiro').getAttribute('aria-pressed')).toBe('true');
+    expect(localStorage.getItem(monthsKey)).toBe('[0]');
 
     month('março').click();
     fixture.detectChanges();
     expect(element.querySelector('.annual-fixed thead')?.textContent).toContain('março');
+    expect(localStorage.getItem(monthsKey)).toBe('[0,2]');
     expect(element.querySelector('.annual-expense-rows')?.textContent).toContain('Mercado');
     expect(element.querySelector('.annual-bottom')?.textContent).toMatch(/-R\$\s30,00/);
     month('janeiro').click();
@@ -134,6 +141,7 @@ describe('AnnualOverviewPage', () => {
     expect(element.querySelector('.annual-fixed thead')?.textContent).toContain('março');
     buttons()[0].click();
     fixture.detectChanges();
+    expect(localStorage.getItem(monthsKey)).toBeNull();
     expect(element.querySelector('.annual-fixed thead')?.querySelectorAll('th')).toHaveLength(13);
     expect(element.querySelector('.annual-income-rows')?.textContent).toContain('Salário');
     month('janeiro').click();
@@ -142,6 +150,7 @@ describe('AnnualOverviewPage', () => {
     month('janeiro').click();
     fixture.detectChanges();
     expect(fixture.componentInstance.selectedMonths()).toBeNull();
+    expect(localStorage.getItem(monthsKey)).toBeNull();
     expect(element.querySelector('.annual-fixed thead')?.querySelectorAll('th')).toHaveLength(13);
     http.expectNone('/api/annual-overview');
     http.verify();
@@ -171,6 +180,46 @@ describe('AnnualOverviewPage', () => {
     fixture.detectChanges();
     expect(fixture.componentInstance.selectedMonths()).toEqual([1]);
     expect(fixture.nativeElement.textContent).toContain('Nenhuma receita ou despesa nos meses selecionados');
+    http.verify();
+  });
+
+  it('restores selected months after recreating the page and ignores invalid saved values', async () => {
+    const http = TestBed.inject(HttpTestingController);
+    const first = TestBed.createComponent(AnnualOverviewPage);
+    first.detectChanges();
+    http.expectOne(request => request.url === '/api/annual-overview').flush({
+      year: first.componentInstance.year(), categories: [], incomeTotals: Array(12).fill(0),
+      expenseTotals: Array(12).fill(0), results: Array(12).fill(0)
+    });
+    await first.whenStable();
+    first.componentInstance.toggleMonth(11);
+    first.componentInstance.toggleMonth(10);
+    expect(localStorage.getItem(monthsKey)).toBe('[10,11]');
+    first.destroy();
+
+    const restored = TestBed.createComponent(AnnualOverviewPage);
+    restored.detectChanges();
+    expect(restored.componentInstance.selectedMonths()).toEqual([10, 11]);
+    expect(restored.nativeElement.textContent).toContain('Meses: 2 meses');
+    http.expectOne(request => request.url === '/api/annual-overview').flush({
+      year: restored.componentInstance.year(), categories: [], incomeTotals: Array(12).fill(0),
+      expenseTotals: Array(12).fill(0), results: Array(12).fill(0)
+    });
+    await restored.whenStable();
+    restored.destroy();
+
+    for (const invalid of ['[12]', '[1,1]', '[]', 'texto inválido']) {
+      localStorage.setItem(monthsKey, invalid);
+      const page = TestBed.createComponent(AnnualOverviewPage);
+      page.detectChanges();
+      expect(page.componentInstance.selectedMonths()).toBeNull();
+      http.expectOne(request => request.url === '/api/annual-overview').flush({
+        year: page.componentInstance.year(), categories: [], incomeTotals: Array(12).fill(0),
+        expenseTotals: Array(12).fill(0), results: Array(12).fill(0)
+      });
+      await page.whenStable();
+      page.destroy();
+    }
     http.verify();
   });
 });

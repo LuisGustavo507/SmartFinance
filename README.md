@@ -602,7 +602,7 @@ O app é mobile-first e usa rotas com carregamento sob demanda:
 | `/transferencias` | Transferência entre carteiras e listagem do mês UTC |
 | `/categorias` | Cadastro e listagem de categorias |
 | `/entidades` | Cadastro, renomeação, ativação e exclusão de contrapartes |
-| `/relacao-anual` | Tabela anual por categoria, receitas, despesas e resultado; troca de ano |
+| `/relacao-anual` | Tabela anual por categoria, receitas, despesas e resultado; troca de ano e seleção persistente de meses |
 
 Um guard aguarda a restauração da sessão antes de ativar a rota; sem sessão,
 rotas internas redirecionam para `/login`. No desktop o menu fica fixo à
@@ -623,6 +623,11 @@ contas pendentes; o resultado projetado soma esse subtotal ao efetivado.
 Créditos de estorno ficam à parte. Em `/lancamentos`, a seleção do mês e a
 lista não exibem filtro por entidade nem resumo duplicado: clicar em uma linha
 abre detalhes, edição e alteração da entidade quando o mês está aberto.
+Na Relação Anual, o filtro de meses permanece ao mudar de página ou ano
+e depois de reabrir o navegador no mesmo dispositivo. Sem seleção salva,
+os doze meses aparecem; **Todos os meses** apaga a preferência. Somente
+os índices dos meses são salvos no `localStorage`, não dados financeiros
+nem tokens, e a preferência não é sincronizada entre dispositivos.
 Cancelar ainda exige confirmação. Em `401` de leitura protegida tenta renovar
 uma vez; `403` não dispara renovação e uma gravação com access expirado exige novo login
 (requisições que alteram estado não são repetidas após `401`). Não usa

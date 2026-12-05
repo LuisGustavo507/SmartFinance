@@ -122,8 +122,9 @@
 .annual-table thead th {
   text-transform: capitalize;
   background: var(--sf-sky);
-  font-size: .8rem;
+  font-size: 1rem;
 }
+.annual-table thead th:not(:first-child) { text-align: right; }
 .annual-table thead th:first-child { background: var(--sf-sky); z-index: 2; }
 .annual-rows th { font-weight: 500; }
 .annual-table td {

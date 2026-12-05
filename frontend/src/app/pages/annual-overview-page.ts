@@ -12,6 +12,7 @@ import { money } from '../format';
   styleUrl: './annual-overview-page.css'
 })
 export class AnnualOverviewPage implements OnInit {
+  private readonly monthStorageKey = 'smartfinance.annual-overview.months';
   private readonly api = inject(Api);
   private readonly store = inject(FinanceStore);
   readonly year = signal(Number(this.store.currentBusinessDate().slice(0, 4)));
@@ -23,7 +24,7 @@ export class AnnualOverviewPage implements OnInit {
   readonly money = money;
   readonly months = Array.from({ length: 12 }, (_, index) =>
     new Date(Date.UTC(2024, index, 1)).toLocaleDateString('pt-BR', { month: 'long', timeZone: 'UTC' }));
-  readonly selectedMonths = signal<number[] | null>(null);
+  readonly selectedMonths = signal<number[] | null>(this.restoreMonths());
   readonly visibleMonths = computed(() => this.months
     .map((label, index) => ({ label, index }))
     .filter(month => this.selectedMonths()?.includes(month.index) ?? true));
@@ -60,6 +61,7 @@ export class AnnualOverviewPage implements OnInit {
 
   showAllMonths(): void {
     this.selectedMonths.set(null);
+    this.rememberMonths();
     this.resetHorizontalScroll();
   }
 
@@ -72,7 +74,32 @@ export class AnnualOverviewPage implements OnInit {
     } else {
       this.selectedMonths.set([...current, index].sort((a, b) => a - b));
     }
+    this.rememberMonths();
     this.resetHorizontalScroll();
+  }
+
+  private restoreMonths(): number[] | null {
+    try {
+      const saved = localStorage.getItem(this.monthStorageKey);
+      if (saved === null) return null;
+      const months: unknown = JSON.parse(saved);
+      if (!Array.isArray(months) || months.length < 1 || months.length > 12
+        || months.some(month => !Number.isInteger(month) || month < 0 || month > 11)
+        || new Set(months).size !== months.length) return null;
+      return (months as number[]).sort((a, b) => a - b);
+    } catch {
+      return null;
+    }
+  }
+
+  private rememberMonths(): void {
+    try {
+      const months = this.selectedMonths();
+      if (months === null) localStorage.removeItem(this.monthStorageKey);
+      else localStorage.setItem(this.monthStorageKey, JSON.stringify(months));
+    } catch {
+      // A private browser or disabled storage must not block the filter.
+    }
   }
 
   private resetHorizontalScroll(): void {
