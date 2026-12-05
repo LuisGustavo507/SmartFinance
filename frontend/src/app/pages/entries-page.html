@@ -195,6 +195,9 @@
                   [loading]="store.busy()" [disabled]="store.busy()" />
       </div>
       @if (store.error()) { <p class="alert inline-feedback" aria-hidden="true">{{ store.error() }}</p> }
+      @if (store.entryWarning()) {
+        <p class="entry-warning inline-feedback" role="alert">{{ store.entryWarning() }}</p>
+      }
       @if (store.notice()) {
         <p class="notice inline-feedback" aria-hidden="true">{{ store.notice() }}</p>
         @if (store.entryPaymentMethod === 'card') {
@@ -382,7 +385,8 @@
         <app-money-field inputId="edit-amount" name="edit-amount" [(ngModel)]="store.editAmount" />
         <label for="edit-expected-on">{{ store.editingEntryStatus === 'EFETIVADO' ? 'Data efetiva' : 'Data prevista' }}</label>
         <app-date-field inputId="edit-expected-on" name="edit-expected-on"
-                        [(ngModel)]="store.editExpectedOn" required />
+                         [(ngModel)]="store.editExpectedOn" required />
+        @if (store.editWarning()) { <p class="entry-warning" role="alert">{{ store.editWarning() }}</p> }
         @if (store.error()) { <p class="alert" role="alert">{{ store.error() }}</p> }
         <div class="form-actions">
           <p-button type="button" label="Voltar" severity="secondary" [text]="true"

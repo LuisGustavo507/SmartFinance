@@ -65,6 +65,7 @@ export class EntriesPage {
       if (!this.store.entryCategoryIsExpense()) this.store.entryCategoryId = null;
     }
     this.store.error.set('');
+    this.store.entryWarning.set('');
     this.store.notice.set('');
   }
 
@@ -148,9 +149,13 @@ export class EntriesPage {
   async saveEdit(scope: 'single' | 'future'): Promise<void> {
     await this.store.saveEntryEdit(scope);
     if (this.store.editingEntryId() === null) {
+      if (this.modalSeriesId !== null) {
+        const occurrences = await this.store.fetchSeries(this.modalSeriesId);
+        if (occurrences) this.modalSeries.set(occurrences);
+      }
       this.detailMode.set('view');
       if (!this.selectedEntry()) {
-        this.entryActionNotice = 'Lançamento atualizado.';
+        this.entryActionNotice = this.store.notice();
         this.closeEntry();
       }
     }

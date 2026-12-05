@@ -3,6 +3,14 @@
 .entries-month-filter { width: min(100%, 17rem); min-width: 0; }
 .inline-feedback { margin: .5rem 0 0; }
 .field-error { color: var(--sf-danger); font-weight: 600; }
+.entry-warning {
+  margin: .2rem 0;
+  padding: .8rem 1rem;
+  border: 1px solid #C58C2F;
+  border-radius: .6rem;
+  color: #65410A;
+  background: #FFF3D4;
+}
 .entry-list-item { display: block !important; padding: 0 !important; }
 .entry-row-trigger {
   display: grid;

@@ -1,11 +1,11 @@
 package project.smartfinance.api.entry;
 
 import java.math.BigDecimal;
+import java.net.URI;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
 import jakarta.validation.Valid;
-import org.springframework.dao.DataIntegrityViolationException;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Max;
@@ -14,8 +14,10 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -27,12 +29,17 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import project.smartfinance.application.entry.Entries;
 import project.smartfinance.application.entry.EntryAlreadyProcessedException;
 import project.smartfinance.application.entry.EntryReferenceNotFoundException;
+import project.smartfinance.application.entry.EntryExpectedDateException;
+import project.smartfinance.application.entry.EntryValidationException;
 import project.smartfinance.application.user.RegisteredUser;
 import project.smartfinance.domain.entry.Entry;
 import project.smartfinance.domain.expense.Necessity;
+import project.smartfinance.infrastructure.web.RequestIdFilter;
 
 @RestController
 @RequestMapping("/api/entries")
@@ -129,8 +136,18 @@ class EntryController {
     }
 
     @ExceptionHandler(EntryAlreadyProcessedException.class)
-    ResponseEntity<Void> alreadyProcessed() {
-        return ResponseEntity.status(HttpStatus.CONFLICT).build();
+    ResponseEntity<ProblemDetail> alreadyProcessed() {
+        return businessProblem(HttpStatus.CONFLICT, "entry_not_editable",
+                "Este lançamento já foi processado, cancelado ou seu mês já terminou.");
+    }
+
+    @ExceptionHandler(EntryValidationException.class)
+    ResponseEntity<ProblemDetail> invalidEntry(EntryValidationException exception) {
+        ProblemDetail problem = problem(HttpStatus.BAD_REQUEST, exception.code(), exception.getMessage());
+        if (exception instanceof EntryExpectedDateException) {
+            problem.setProperty("field", "expectedOn");
+        }
+        return ResponseEntity.badRequest().body(problem);
     }
 
     @ExceptionHandler(IllegalArgumentException.class)
@@ -141,6 +158,23 @@ class EntryController {
     @ExceptionHandler(DataIntegrityViolationException.class)
     ResponseEntity<Void> duplicateEntity() {
         return ResponseEntity.status(HttpStatus.CONFLICT).build();
+    }
+
+    private static ResponseEntity<ProblemDetail> businessProblem(
+            HttpStatus status, String code, String detail) {
+        return ResponseEntity.status(status).body(problem(status, code, detail));
+    }
+
+    private static ProblemDetail problem(HttpStatus status, String code, String detail) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
+        problem.setTitle(status == HttpStatus.CONFLICT ? "Lançamento não editável" : "Dados inválidos");
+        problem.setProperty("code", code);
+        problem.setProperty("requestId", RequestIdFilter.current());
+        if (RequestContextHolder.getRequestAttributes()
+                instanceof ServletRequestAttributes attributes) {
+            problem.setInstance(URI.create(attributes.getRequest().getRequestURI()));
+        }
+        return problem;
     }
 
     record CreateEntryRequest(

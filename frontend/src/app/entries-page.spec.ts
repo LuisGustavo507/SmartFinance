@@ -94,6 +94,27 @@ describe('EntriesPage', () => {
     expect(document.querySelector('.p-dialog')?.textContent).not.toContain('Cancelar lançamento');
   });
 
+  it('shows business validation beside the edit date as a warning, not a red failure', async () => {
+    const fixture = TestBed.createComponent(EntriesPage);
+    const store = TestBed.inject(FinanceStore);
+    store.entries.set([entry]);
+    fixture.detectChanges();
+    (fixture.nativeElement.querySelector('#entry-list .entry-row-trigger') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const edit = [...document.querySelectorAll('.p-dialog button')]
+      .find(button => button.textContent?.trim() === 'Editar') as HTMLButtonElement;
+    edit.click();
+    fixture.detectChanges();
+    store.editWarning.set('A data prevista na edição deve ser do mês atual ou posterior.');
+    fixture.detectChanges();
+    const warning = document.querySelector('.p-dialog .entry-warning') as HTMLElement;
+    expect(warning.textContent).toContain('mês atual');
+    expect(warning.getAttribute('role')).toBe('alert');
+    expect(document.querySelector('.p-dialog .alert')).toBeNull();
+    expect(store.editExpectedOn).toBe('2099-01-31');
+  });
+
   it('shows only card-specific fields for a credit-card purchase', async () => {
     const fixture = TestBed.createComponent(EntriesPage);
     const store = TestBed.inject(FinanceStore);

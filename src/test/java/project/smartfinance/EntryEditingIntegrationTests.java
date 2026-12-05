@@ -7,9 +7,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.Year;
+import java.time.YearMonth;
 import java.time.ZoneOffset;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
@@ -36,6 +38,9 @@ class EntryEditingIntegrationTests {
 
     @Autowired
     PlannedEntryProcessor processor;
+
+    @Autowired
+    Clock clock;
 
     @Test
     void oldPlannedExpenseCanRemainUnclassifiedOrBeClassifiedOnEdit() throws Exception {
@@ -131,8 +136,13 @@ class EntryEditingIntegrationTests {
                         "Categoria alheia", "40.00", editedDate, null))
                 .andExpect(status().isNotFound());
         mvc.perform(update(csrf, owner, plannedId, walletId, incomeCategory,
-                        "Data passada", "40.00", LocalDate.now(ZoneOffset.UTC), null))
-                .andExpect(status().isBadRequest());
+                         "Mês encerrado", "40.00",
+                         YearMonth.now(clock).minusMonths(1).atEndOfMonth(), null))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("invalid_expected_date"))
+                .andExpect(jsonPath("$.field").value("expectedOn"))
+                .andExpect(jsonPath("$.detail").value(
+                        "A data prevista na edição deve ser do mês atual ou posterior."));
         mvc.perform(put("/api/entries/{id}", plannedId).cookie(csrf, owner)
                         .header("X-XSRF-TOKEN", csrf.getValue())
                         .contentType("application/json").content("""
@@ -163,6 +173,88 @@ class EntryEditingIntegrationTests {
         mvc.perform(update(csrf, owner, realizedId, walletId, expenseCategory,
                          "Tentativa", "10.00", first, null))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void editingPlannedDateIntoCurrentMonthRealizesImmediatelyWithoutChangingCreationRules()
+            throws Exception {
+        Cookie csrf = csrf();
+        register(csrf, "realize-edit@example.test");
+        Cookie owner = login(csrf, "realize-edit@example.test");
+        int walletId = wallet(csrf, owner);
+        int income = category(csrf, owner, "Receita retroativa", "RECEITA");
+        LocalDate today = LocalDate.now(clock);
+        LocalDate firstDay = YearMonth.from(today).atDay(1);
+        LocalDate original = today.plusMonths(2);
+        int entryId = id(mvc.perform(planIncome(csrf, owner, walletId, income, original))
+                .andExpect(status().isCreated()).andReturn());
+
+        mvc.perform(update(csrf, owner, entryId, walletId, income,
+                        "Recebida", "40.00", firstDay, null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("EFETIVADO"))
+                .andExpect(jsonPath("$.occurredOn").value(firstDay.toString()))
+                .andExpect(jsonPath("$.expectedOn").value(firstDay.toString()))
+                .andExpect(jsonPath("$.effectiveAt").isNotEmpty());
+        mvc.perform(get("/api/monthly-summary?month=" + YearMonth.from(today)).cookie(owner))
+                .andExpect(jsonPath("$.realizedIncome").value(40.00))
+                .andExpect(jsonPath("$.plannedIncome").value(0));
+        mvc.perform(get("/api/wallets/{id}", walletId).cookie(owner))
+                .andExpect(jsonPath("$.estimatedBalance").value(140.00));
+        processor.processDue();
+        mvc.perform(get("/api/wallets/{id}", walletId).cookie(owner))
+                .andExpect(jsonPath("$.estimatedBalance").value(140.00));
+
+        mvc.perform(planIncome(csrf, owner, walletId, income, today))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("A data prevista deve ser futura."));
+        int otherId = id(mvc.perform(planIncome(csrf, owner, walletId, income, original))
+                .andExpect(status().isCreated()).andReturn());
+        mvc.perform(update(csrf, owner, otherId, walletId, income,
+                        "Hoje", "25.00", today, null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("EFETIVADO"))
+                .andExpect(jsonPath("$.occurredOn").value(today.toString()));
+        mvc.perform(get("/api/wallets/{id}", walletId).cookie(owner))
+                .andExpect(jsonPath("$.estimatedBalance").value(165.00));
+    }
+
+    @Test
+    void editingSeriesIntoTodayRealizesAnchorAndLeavesFutureAndCancelledEntriesUntouched()
+            throws Exception {
+        Cookie csrf = csrf();
+        register(csrf, "series-realize-edit@example.test");
+        Cookie owner = login(csrf, "series-realize-edit@example.test");
+        int walletId = wallet(csrf, owner);
+        int expense = category(csrf, owner, "Série mensal", "DESPESA");
+        LocalDate today = LocalDate.now(clock);
+        MvcResult created = mvc.perform(series(csrf, owner, walletId, expense,
+                        today.plusMonths(2), 3))
+                .andExpect(status().isCreated()).andReturn();
+        int seriesId = value(created, "$[0].seriesId");
+        int cancelledId = value(created, "$[2].id");
+        mvc.perform(post("/api/entries/{id}/cancel", cancelledId)
+                        .cookie(csrf, owner).header("X-XSRF-TOKEN", csrf.getValue()))
+                .andExpect(status().isNoContent());
+        mvc.perform(updateSeries(csrf, owner, seriesId, 1, walletId, expense,
+                        "Corrigida", "30.00", today, null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].status").value("EFETIVADO"))
+                .andExpect(jsonPath("$[0].occurredOn").value(today.toString()))
+                .andExpect(jsonPath("$[1].status").value("PREVISTO"))
+                .andExpect(jsonPath("$[1].expectedOn").value(today.plusMonths(1).toString()));
+        mvc.perform(get("/api/entries/series/{id}", seriesId).cookie(owner))
+                .andExpect(jsonPath("$[2].status").value("CANCELADO"));
+        mvc.perform(get("/api/monthly-summary?month=" + YearMonth.from(today)).cookie(owner))
+                .andExpect(jsonPath("$.realizedExpenses").value(30.00));
+        mvc.perform(get("/api/wallets/{id}", walletId).cookie(owner))
+                .andExpect(jsonPath("$.estimatedBalance").value(70.00));
+        mvc.perform(updateSeries(csrf, owner, seriesId, 2, walletId, expense,
+                        "Mês encerrado", "30.00",
+                        YearMonth.from(today).minusMonths(1).atEndOfMonth(), null))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("invalid_expected_date"));
     }
 
     @Test
@@ -394,6 +486,16 @@ class EntryEditingIntegrationTests {
                 .content("""
                         {"walletId":%d,"categoryId":%d,"description":"Despesa futura",
                           "amount":25.00,"expectedOn":"%s","necessity":"NECESSARIA"}
+                        """.formatted(walletId, categoryId, expected));
+    }
+
+    private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder planIncome(
+            Cookie csrf, Cookie access, int walletId, int categoryId, LocalDate expected) {
+        return post("/api/entries/planned")
+                .cookie(csrf, access).header("X-XSRF-TOKEN", csrf.getValue())
+                .contentType("application/json")
+                .content("""
+                        {"walletId":%d,"categoryId":%d,"amount":25.00,"expectedOn":"%s"}
                         """.formatted(walletId, categoryId, expected));
     }
 

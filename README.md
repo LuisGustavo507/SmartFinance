@@ -39,7 +39,7 @@ mais amplo; este README descreve o que o código faz e como executá-lo.
 | `POST /api/entries/planned` | `{ "walletId", "categoryId", "description", "amount", "expectedOn", "necessity"?, "newEntityName"? }` → `201` |
 | `POST /api/entries/series` | `{ "walletId", "categoryId", "description", "amount", "firstExpectedOn", "totalOccurrences", "entityId"?, "necessity"?, "newEntityName"? }` → `201` com todas as ocorrências |
 | `GET /api/entries/series/{seriesId}` | Todas as ocorrências da série do usuário, inclusive canceladas; alheia/inexistente → `404` |
-| `PUT /api/entries/{id}` | Edita lançamento `PREVISTO` ou `EFETIVADO` próprio do mês atual ou futuro: `{ "walletId", "categoryId", "description", "amount", "expectedOn" (previsto) ou "occurredOn" (efetivado), "entityId"? }` → `200`; cancelado ou mês encerrado → `409` |
+| `PUT /api/entries/{id}` | Edita lançamento `PREVISTO` ou `EFETIVADO` próprio do mês atual ou futuro: `{ "walletId", "categoryId", "description", "amount", "expectedOn" (previsto) ou "occurredOn" (efetivado), "entityId"? }` → `200`; uma previsão antecipada para hoje ou dia anterior do mês atual é efetivada na gravação; cancelado ou mês encerrado → `409` |
 | `PUT /api/entries/series/{seriesId}/occurrences/{occurrenceNumber}` | Edita esta ocorrência e as futuras `PREVISTO` da série → `200` com as ocorrências atualizadas; base não editável → `409` |
 | `POST /api/entries/{id}/cancel` | Cancela lançamento `PREVISTO` ou `EFETIVADO` próprio do mês atual ou futuro → `204`; cancelado ou mês encerrado → `409` |
 | `PUT /api/entries/{id}/entity` | `{ "entityId": 5 }` ou `{ "entityId": null }` → corrige **somente** a entidade do lançamento, inclusive já efetivado, enquanto seu mês estiver aberto; encerrado → `409`; alheio/inexistente → `404` |
@@ -137,16 +137,20 @@ o mês de `occurredOn`, inclusive para gastos retroativos; `createdAt` e
 O usuário autenticado é o proprietário, independentemente de
 `ownerUserId` enviado pelo cliente. A listagem filtra por mês e proprietário.
 Lançamentos `PREVISTO` usam a mesma carteira, categoria e entidade opcional,
-mas recebem `expectedOn` em vez de `occurredOn`. A data prevista precisa
+mas recebem `expectedOn` em vez de `occurredOn`. No cadastro, a data prevista precisa
 ser **posterior ao dia atual no fuso de negócio** e não anterior ao início
 da carteira.
 Até a efetivação, não afetam o saldo estimado nem os totais realizados.
 Lançamentos `PREVISTO` e `EFETIVADO` podem ser editados ou cancelados enquanto
 seu mês de referência for o mês atual ou futuro no fuso de negócio. Desde o
 primeiro dia do mês seguinte, não podem mais ser alterados (`409`); registros
-de outro usuário retornam `404`. Editar não muda o tipo do lançamento:
-previstos aceitam nova data futura (`expectedOn`); efetivados aceitam data
-(`occurredOn`) entre o início do mês atual e hoje. Carteira, categoria,
+de outro usuário retornam `404`. Editar uma previsão para uma data entre
+o início do mês vigente e hoje a **efetiva imediatamente**: `occurredOn`
+recebe a nova `expectedOn`, `effectiveAt` registra a gravação, e saldo e
+resumos refletem a mudança. Uma nova data futura mantém `PREVISTO`;
+meses encerrados e dias anteriores ao saldo inicial da carteira são
+recusados. Lançamentos já efetivados aceitam data (`occurredOn`) entre
+o início do mês atual e hoje. Carteira, categoria,
 necessidade, descrição, valor e entidade podem ser corrigidos, atualizando
 os resumos e o saldo estimado quando pertinente. Cancelar exige confirmação
 na interface, mantém o registro com status `CANCELADO` e remove seu efeito
@@ -239,7 +243,9 @@ aquela ocorrência. A ação “esta e as futuras” exige que a ocorrência
 selecionada esteja `PREVISTO` e atualiza todas as ocorrências `PREVISTO` de
 numeração igual ou superior; `EFETIVADO` e `CANCELADO` são preservados. A nova
 data ancora novamente o dia mensal e o ajuste de fim de mês é recalculado para
-cada ocorrência editada. Tudo ocorre em uma transação; se alguma ocorrência
+cada ocorrência editada. Na edição “esta e as futuras”, ocorrências com
+nova data até hoje são efetivadas imediatamente; as futuras continuam
+previstas. Tudo ocorre em uma transação; se alguma ocorrência
 deixar de ser editável no meio do caminho, nada é alterado.
 
 Transferências registram apenas movimentações **já ocorridas** entre duas

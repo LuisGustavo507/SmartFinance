@@ -173,7 +173,8 @@ class JpaEntryStore implements EntryStore {
     @Override
     public Entry updatePlanned(int ownerUserId, int id, int walletId, int categoryId,
             Kind kind, String description, BigDecimal amount, LocalDate expectedOn,
-            Integer entityId, String entityName, Necessity necessity) {
+            Integer entityId, String entityName, Necessity necessity,
+            OffsetDateTime effectiveAt) {
         LancamentoFinanceiro entity = entityManager.find(LancamentoFinanceiro.class, id,
                 LockModeType.PESSIMISTIC_WRITE);
         if (entity == null || entity.getOwnerUserId() != ownerUserId) {
@@ -190,6 +191,11 @@ class JpaEntryStore implements EntryStore {
         entity.setValor(amount);
         entity.setDataPrevista(expectedOn);
         entity.setMesReferencia(expectedOn.withDayOfMonth(1));
+        if (effectiveAt != null) {
+            entity.setDataOcorrencia(expectedOn);
+            entity.setEfetivadoEm(effectiveAt);
+            entity.setStatus("EFETIVADO");
+        }
         entityManager.flush();
         return toDomain(entity, kind, entityName);
     }

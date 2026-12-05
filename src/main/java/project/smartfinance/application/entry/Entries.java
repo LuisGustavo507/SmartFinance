@@ -53,7 +53,7 @@ public class Entries {
         References refs = validateReferences(ownerId, walletId, categoryId,
                 entityId, amount, occurredOn);
         if (occurredOn.isAfter(LocalDate.now(clock))) {
-            throw new IllegalArgumentException("A data deve estar entre o início da carteira e hoje.");
+            throw new EntryValidationException("A data deve estar entre o início da carteira e hoje.");
         }
         Counterparty entity = entityForCreation(ownerId, entityId, newEntityName,
                 refs.counterparty());
@@ -72,7 +72,7 @@ public class Entries {
         References refs = validateReferences(ownerId, walletId, categoryId,
                 entityId, amount, expectedOn);
         if (!expectedOn.isAfter(LocalDate.now(clock))) {
-            throw new IllegalArgumentException("A data prevista deve ser futura.");
+            throw new EntryValidationException("A data prevista deve ser futura.");
         }
         Counterparty entity = entityForCreation(ownerId, entityId, newEntityName,
                 refs.counterparty());
@@ -91,17 +91,17 @@ public class Entries {
         validateEntityChoice(entityId, newEntityName);
         if (totalOccurrences < 1 || totalOccurrences > 120
                 || !firstExpectedOn.isAfter(LocalDate.now(clock))) {
-            throw new IllegalArgumentException("A série deve ser finita e começar no futuro.");
+            throw new EntryValidationException("A série deve ser finita e começar no futuro.");
         }
         References refs = validateReferences(ownerId, walletId, categoryId,
                 entityId, amount, firstExpectedOn);
         YearMonth firstMonth = YearMonth.from(firstExpectedOn);
         try {
             if (firstMonth.plusMonths(totalOccurrences - 1).getYear() > 9999) {
-                throw new IllegalArgumentException("A série ultrapassa o ano 9999.");
+                throw new EntryValidationException("A série ultrapassa o ano 9999.");
             }
         } catch (DateTimeException invalidEnd) {
-            throw new IllegalArgumentException("A série ultrapassa o intervalo de datas.", invalidEnd);
+            throw new EntryValidationException("A série ultrapassa o intervalo de datas.");
         }
         int dayOfMonth = firstExpectedOn.getDayOfMonth();
         List<LocalDate> dates = java.util.stream.IntStream.range(0, totalOccurrences)
@@ -133,11 +133,11 @@ public class Entries {
         requireEditable(current);
         if ("EFETIVADO".equals(current.status())) {
             if (occurredOn == null || expectedOn != null) {
-                throw new IllegalArgumentException("Informe somente a data efetiva.");
+                throw new EntryValidationException("Informe somente a data efetiva.");
             }
             if (occurredOn.isAfter(LocalDate.now(clock))
                     || YearMonth.from(occurredOn).isBefore(YearMonth.now(clock))) {
-                throw new IllegalArgumentException(
+                throw new EntryValidationException(
                         "A data efetiva deve estar entre o início do mês atual e hoje.");
             }
             References refs = validateReferences(ownerId, walletId, categoryId, entityId,
@@ -148,15 +148,16 @@ public class Entries {
                     necessityForEdit(refs.category().kind(), current, necessity));
         }
         if (expectedOn == null || occurredOn != null) {
-            throw new IllegalArgumentException("Informe somente a data prevista.");
+            throw new EntryValidationException("Informe somente a data prevista.");
         }
         References refs = validateReferences(ownerId, walletId, categoryId, entityId,
                 amount, expectedOn);
-        requireFuture(expectedOn);
+        requireEditableExpectedDate(expectedOn);
         return store.updatePlanned(ownerId, id, walletId, categoryId,
                 refs.category().kind(), normalizeDescription(description), amount, expectedOn, entityId,
                 refs.counterparty() == null ? null : refs.counterparty().name(),
-                necessityForEdit(refs.category().kind(), current, necessity));
+                necessityForEdit(refs.category().kind(), current, necessity),
+                expectedOn.isAfter(LocalDate.now(clock)) ? null : now());
     }
 
     private void requireEditable(Entry entry) {
@@ -175,7 +176,7 @@ public class Entries {
             int walletId, int categoryId, String description, BigDecimal amount,
             LocalDate expectedOn, Integer entityId, Necessity necessity) {
         if (occurrenceNumber < 1) {
-            throw new IllegalArgumentException("A ocorrência deve começar em 1.");
+            throw new EntryValidationException("A ocorrência deve começar em 1.");
         }
         List<Entry> occurrences = store.listForOwnerAndSeries(ownerId, seriesId);
         if (occurrences.isEmpty()) {
@@ -192,9 +193,11 @@ public class Entries {
         requireEditable(anchor);
         References refs = validateReferences(ownerId, walletId, categoryId, entityId,
                 amount, expectedOn);
-        requireFuture(expectedOn);
+        requireEditableExpectedDate(expectedOn);
         YearMonth anchorMonth = YearMonth.from(expectedOn);
         int dayOfMonth = expectedOn.getDayOfMonth();
+        LocalDate today = LocalDate.now(clock);
+        OffsetDateTime processedAt = now();
         List<Entry> updated = new ArrayList<>();
         for (Entry occurrence : occurrences) {
             if (occurrence.occurrenceNumber() == null
@@ -209,13 +212,13 @@ public class Entries {
                         occurrence.occurrenceNumber() - occurrenceNumber);
                 date = month.atDay(Math.min(dayOfMonth, month.lengthOfMonth()));
             } catch (DateTimeException overflow) {
-                throw new IllegalArgumentException(
-                        "A série ultrapassa o intervalo de datas.", overflow);
+                throw new EntryValidationException("A série ultrapassa o intervalo de datas.");
             }
             updated.add(store.updatePlanned(ownerId, occurrence.id(), walletId, categoryId,
                     refs.category().kind(), normalizeDescription(description), amount, date, entityId,
                     refs.counterparty() == null ? null : refs.counterparty().name(),
-                    necessityForEdit(refs.category().kind(), occurrence, necessity)));
+                    necessityForEdit(refs.category().kind(), occurrence, necessity),
+                    date.isAfter(today) ? null : processedAt));
         }
         return updated;
     }
@@ -262,9 +265,9 @@ public class Entries {
         return store.listForOwnerAndMonth(ownerId, month.atDay(1), entityId);
     }
 
-    private void requireFuture(LocalDate expectedOn) {
-        if (!expectedOn.isAfter(LocalDate.now(clock))) {
-            throw new IllegalArgumentException("A data prevista deve ser futura.");
+    private void requireEditableExpectedDate(LocalDate expectedOn) {
+        if (YearMonth.from(expectedOn).isBefore(YearMonth.now(clock))) {
+            throw new EntryExpectedDateException();
         }
     }
 
@@ -282,16 +285,16 @@ public class Entries {
             return;
         }
         if (entityId != null || newEntityName.isBlank()) {
-            throw new IllegalArgumentException("Escolha uma entidade ou informe um novo nome.");
+            throw new EntryValidationException("Escolha uma entidade ou informe um novo nome.");
         }
     }
 
     private Necessity necessityForNew(Category.Kind kind, Necessity necessity) {
         if (kind == Category.Kind.DESPESA && necessity == null) {
-            throw new IllegalArgumentException("Classifique a necessidade da despesa.");
+            throw new EntryValidationException("Classifique a necessidade da despesa.");
         }
         if (kind == Category.Kind.RECEITA && necessity != null) {
-            throw new IllegalArgumentException("Receitas não possuem necessidade.");
+            throw new EntryValidationException("Receitas não possuem necessidade.");
         }
         return necessity;
     }
@@ -299,7 +302,7 @@ public class Entries {
     private Necessity necessityForEdit(Category.Kind kind, Entry current, Necessity requested) {
         if (kind == Category.Kind.RECEITA) {
             if (requested != null) {
-                throw new IllegalArgumentException("Receitas não possuem necessidade.");
+                throw new EntryValidationException("Receitas não possuem necessidade.");
             }
             return null;
         }
@@ -307,7 +310,7 @@ public class Entries {
             return requested;
         }
         if (current.kind() == Category.Kind.RECEITA) {
-            throw new IllegalArgumentException("Classifique a necessidade da despesa.");
+            throw new EntryValidationException("Classifique a necessidade da despesa.");
         }
         return current.necessity();
     }
@@ -315,7 +318,7 @@ public class Entries {
     private References validateReferences(int ownerId, int walletId, int categoryId,
             Integer entityId, BigDecimal amount, LocalDate date) {
         if (amount.signum() <= 0 || amount.scale() > 2) {
-            throw new IllegalArgumentException("O valor deve ser positivo e ter até duas casas decimais.");
+            throw new EntryValidationException("O valor deve ser positivo e ter até duas casas decimais.");
         }
         Wallet wallet = wallets.findForOwner(walletId, ownerId)
                 .filter(Wallet::active)
@@ -324,7 +327,7 @@ public class Entries {
                 .filter(Category::active)
                 .orElseThrow(EntryReferenceNotFoundException::new);
         if (date.isBefore(wallet.initialBalanceDate())) {
-            throw new IllegalArgumentException("A data antecede o saldo inicial da carteira.");
+            throw new EntryValidationException("A data antecede o saldo inicial da carteira.");
         }
         Counterparty counterparty = entityId == null ? null :
                 counterparties.findForOwner(entityId, ownerId)

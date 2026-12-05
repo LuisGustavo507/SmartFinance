@@ -31,8 +31,9 @@ public interface EntryStore {
     Optional<Entry> findForOwner(int ownerUserId, int id);
 
     Entry updatePlanned(int ownerUserId, int id, int walletId, int categoryId, Kind kind,
-             String description, BigDecimal amount, LocalDate expectedOn,
-             Integer entityId, String entityName, Necessity necessity);
+              String description, BigDecimal amount, LocalDate expectedOn,
+              Integer entityId, String entityName, Necessity necessity,
+              OffsetDateTime effectiveAt);
 
     Entry updateRealized(int ownerUserId, int id, int walletId, int categoryId, Kind kind,
             String description, BigDecimal amount, LocalDate occurredOn,

@@ -414,7 +414,7 @@ describe('FinanceStore', () => {
     store.entryAmount = 10;
     store.entryDate = '2026-01-01';
     await store.createEntry();
-    expect(store.error()).toContain('Classifique');
+    expect(store.entryWarning()).toContain('Classifique');
     http.expectNone('/api/auth/csrf');
 
     store.entryCategoryId = 5;
@@ -736,8 +736,68 @@ describe('FinanceStore', () => {
     await Promise.resolve();
     http.expectOne('/api/entries/11').flush(null, { status: 409, statusText: 'Conflict' });
     await saving;
-    expect(store.error()).toContain('não pode mais ser editado');
+    expect(store.editWarning()).toContain('não pode mais ser editado');
+    expect(store.error()).toBe('');
     expect(store.editingEntryId()).toBe(11);
+  });
+
+  it('explains a rejected past month as a warning without clearing the edit form', async () => {
+    await authenticate();
+    const today = store.currentBusinessDate();
+    const planned: Entry = {
+      id: 41, ownerUserId: 1, walletId: 3, categoryId: 4,
+      entityId: null, entityName: null, kind: 'DESPESA', status: 'PREVISTO',
+      description: 'Pagamento', amount: 40, expectedOn: '2099-01-31', occurredOn: null,
+      referenceMonth: '2099-01-01', effectiveAt: null, createdAt: `${today}T10:00:00Z`,
+      seriesId: null, occurrenceNumber: null, totalOccurrences: null, necessity: null
+    };
+    store.startEditEntry(planned);
+    store.editExpectedOn = `${Number(today.slice(0, 4)) - 1}-12-31`;
+    await store.saveEntryEdit('single');
+    expect(store.editWarning()).toContain('mês atual');
+    expect(store.editingEntryId()).toBe(41);
+    http.expectNone('/api/entries/41');
+    store.editExpectedOn = today;
+    const saving = store.saveEntryEdit('single');
+    http.expectOne('/api/auth/csrf').flush(null);
+    await Promise.resolve();
+    http.expectOne('/api/entries/41').flush({
+      code: 'invalid_entry', detail: 'A data antecede o saldo inicial da carteira.'
+    }, { status: 400, statusText: 'Bad Request' });
+    await saving;
+    expect(store.editWarning()).toBe('A data antecede o saldo inicial da carteira.');
+    expect(store.error()).toBe('');
+    expect(store.editExpectedOn).toBe(today);
+  });
+
+  it('refreshes wallet balance when editing a forecast into a realized entry', async () => {
+    await authenticate();
+    const today = store.currentBusinessDate();
+    store.selectedMonth = today.slice(0, 7);
+    const planned: Entry = {
+      id: 42, ownerUserId: 1, walletId: 3, categoryId: 4,
+      entityId: null, entityName: null, kind: 'DESPESA', status: 'PREVISTO',
+      description: 'Corrigir recebimento', amount: 25, expectedOn: '2099-01-31', occurredOn: null,
+      referenceMonth: '2099-01-01', effectiveAt: null, createdAt: `${today}T10:00:00Z`,
+      seriesId: null, occurrenceNumber: null, totalOccurrences: null, necessity: null
+    };
+    store.startEditEntry(planned);
+    store.editExpectedOn = today;
+    const saving = store.saveEntryEdit('single');
+    http.expectOne('/api/auth/csrf').flush(null);
+    await Promise.resolve();
+    http.expectOne('/api/entries/42').flush({
+      ...planned, status: 'EFETIVADO', occurredOn: today, expectedOn: today
+    });
+    await Promise.resolve();
+    http.expectOne(request => request.url === '/api/entries').flush([]);
+    http.expectOne(request => request.url === '/api/monthly-summary')
+      .flush(summary(`${today.slice(0, 7)}-01`));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    http.expectOne('/api/wallets').flush([]);
+    await saving;
+    expect(store.editingEntryId()).toBeNull();
+    expect(store.notice()).toContain('atualizado');
   });
 
   it('registers a credit card and keeps it in the list', async () => {

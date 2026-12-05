@@ -34,6 +34,8 @@ export class FinanceStore {
   private transfersRequest = 0;
   readonly busy = signal(false);
   readonly error = signal('');
+  readonly entryWarning = signal('');
+  readonly editWarning = signal('');
   readonly notice = signal('');
   readonly ready = signal(false);
   readonly activeWallets = computed(() => this.wallets().filter(wallet => wallet.active));
@@ -519,34 +521,35 @@ export class FinanceStore {
       return;
     }
     this.error.set('');
+    this.entryWarning.set('');
     this.notice.set('');
     if (this.entryCategoryIsExpense() && this.entryNecessity === null) {
-      this.error.set('Classifique a necessidade da despesa.');
+      this.entryWarning.set('Classifique a necessidade da despesa.');
       return;
     }
     if (this.entryWalletId === null || this.entryCategoryId === null
       || this.entryAmount === null || this.entryAmount <= 0 || !this.entryDate) {
-      this.error.set('Informe carteira, categoria, valor e data do fato.');
+      this.entryWarning.set('Informe carteira, categoria, valor e data do fato.');
       return;
     }
     const wallet = this.wallets().find(item => item.id === this.entryWalletId);
     if (wallet && this.entryDate < wallet.initialBalanceDate) {
-      this.error.set('Escolha uma data a partir do início do saldo da carteira.');
+      this.entryWarning.set('Escolha uma data a partir do início do saldo da carteira.');
       return;
     }
-    const today = new Date().toISOString().slice(0, 10);
+    const today = this.currentBusinessDate();
     if (this.entryMode === 'realized' && this.entryDate > today) {
-      this.error.set('Um lançamento que já ocorreu não pode ter data futura.');
+      this.entryWarning.set('Um lançamento que já ocorreu não pode ter data futura.');
       return;
     }
     if (this.entryMode !== 'realized' && this.entryDate <= today) {
-      this.error.set('Para uma previsão, escolha uma data futura.');
+      this.entryWarning.set('Para uma previsão, escolha uma data futura.');
       return;
     }
     if (this.entryMode === 'series' &&
       (this.seriesCount === null || !Number.isInteger(this.seriesCount)
         || this.seriesCount < 1 || this.seriesCount > 120)) {
-      this.error.set('Informe entre 1 e 120 ocorrências mensais.');
+      this.entryWarning.set('Informe entre 1 e 120 ocorrências mensais.');
       return;
     }
     this.busy.set(true);
@@ -589,6 +592,8 @@ export class FinanceStore {
       if (created) {
         this.notice.set('Lançamento registrado.');
         this.error.set('O lançamento foi salvo, mas não foi possível atualizar a lista. Recarregue a página.');
+      } else if (error instanceof HttpErrorResponse && (error.status === 400 || error.status === 409)) {
+        this.entryWarning.set(this.entryValidationMessage(error) ?? 'Revise os dados do lançamento.');
       } else {
         this.error.set(this.message(error, 'Não foi possível registrar o lançamento.'));
       }
@@ -644,6 +649,7 @@ export class FinanceStore {
   startEditEntry(entry: Entry): void {
     if (!this.entryCanChange(entry)) return;
     this.error.set('');
+    this.editWarning.set('');
     this.notice.set('');
     this.editingEntryId.set(entry.id);
     this.editingSeriesId = entry.seriesId;
@@ -662,55 +668,68 @@ export class FinanceStore {
 
   cancelEntryEdit(): void {
     this.clearEntryEdit();
+    this.editWarning.set('');
   }
 
   async saveEntryEdit(scope: 'single' | 'future'): Promise<void> {
     const id = this.editingEntryId();
-    if (id === null) return;
+    if (id === null || this.busy()) return;
     this.error.set('');
+    this.editWarning.set('');
     this.notice.set('');
     if (this.editWalletId === null || this.editCategoryId === null
       || this.editAmount === null || !this.editExpectedOn) {
-      this.error.set('Informe carteira, categoria, valor e data prevista.');
+      this.editWarning.set('Informe carteira, categoria, valor e data.');
       return;
     }
     if (this.editCategoryIsExpense() && this.editNecessity === null
       && this.editingEntryKind === 'RECEITA') {
-      this.error.set('Classifique a necessidade da despesa.');
+      this.editWarning.set('Classifique a necessidade da despesa.');
       return;
     }
     if (this.editingEntryStatus === 'EFETIVADO'
       && (this.editExpectedOn > this.currentBusinessDate()
         || this.editExpectedOn.slice(0, 7) < this.currentBusinessDate().slice(0, 7))) {
-      this.error.set('A data efetiva deve estar entre o início do mês atual e hoje.');
+      this.editWarning.set('A data efetiva deve estar entre o início do mês atual e hoje.');
+      return;
+    }
+    if (this.editingEntryStatus === 'PREVISTO'
+      && this.editExpectedOn.slice(0, 7) < this.currentBusinessDate().slice(0, 7)) {
+      this.editWarning.set('A data prevista na edição deve ser do mês atual ou posterior.');
       return;
     }
     const future = scope === 'future';
     if (future && (this.editingEntryStatus !== 'PREVISTO'
       || this.editingSeriesId === null || this.editingOccurrenceNumber === null)) {
-      this.error.set('Esta ocorrência não pertence a uma série.');
+      this.editWarning.set('Esta ocorrência não pertence a uma série.');
       return;
     }
     this.busy.set(true);
     try {
       await firstValueFrom(this.api.csrf());
+      let affectsBalance: boolean;
       if (future) {
-        await firstValueFrom(this.api.updateSeriesFrom(this.editingSeriesId!,
+        const updated = await firstValueFrom(this.api.updateSeriesFrom(this.editingSeriesId!,
           this.editingOccurrenceNumber!, this.editWalletId, this.editCategoryId,
-           this.editDescription, this.editAmount, this.editExpectedOn, this.editEntityId,
-           this.editCategoryIsExpense() ? this.editNecessity : null));
-        this.notice.set('Ocorrência atual e futuras atualizadas.');
+          this.editDescription, this.editAmount, this.editExpectedOn, this.editEntityId,
+          this.editCategoryIsExpense() ? this.editNecessity : null));
+        affectsBalance = updated.some(entry => entry.status === 'EFETIVADO');
+        this.notice.set(affectsBalance
+          ? 'Ocorrência efetivada; demais ocorrências atualizadas.'
+          : 'Ocorrência atual e futuras atualizadas.');
       } else {
-        await firstValueFrom(this.api.updateEntry(id, this.editWalletId,
+        const updated = await firstValueFrom(this.api.updateEntry(id, this.editWalletId,
           this.editCategoryId, this.editDescription, this.editAmount,
           this.editExpectedOn, this.editingEntryStatus!, this.editEntityId,
           this.editCategoryIsExpense() ? this.editNecessity : null));
-        this.notice.set('Lançamento atualizado.');
+        affectsBalance = updated.status === 'EFETIVADO';
+        this.notice.set(this.editingEntryStatus === 'PREVISTO' && affectsBalance
+          ? 'Lançamento atualizado e efetivado.'
+          : 'Lançamento atualizado.');
       }
-      const wasRealized = this.editingEntryStatus === 'EFETIVADO';
       this.clearEntryEdit();
       await this.loadEntries();
-      if (wasRealized) {
+      if (affectsBalance) {
         this.wallets.set(await firstValueFrom(this.api.wallets()));
       }
       if (this.selectedSeriesId() !== null) {
@@ -718,13 +737,33 @@ export class FinanceStore {
       }
     } catch (error) {
       if (error instanceof HttpErrorResponse && error.status === 409) {
-        this.error.set('Este lançamento não pode mais ser editado: foi cancelado ou seu mês já terminou.');
+        this.editWarning.set(this.entryValidationMessage(error)
+          ?? 'Este lançamento não pode mais ser editado: foi cancelado ou seu mês já terminou.');
+      } else if (error instanceof HttpErrorResponse && error.status === 400) {
+        this.editWarning.set(this.entryValidationMessage(error) ?? 'Revise os dados do lançamento.');
       } else {
         this.error.set(this.message(error, 'Não foi possível editar o lançamento.'));
       }
     } finally {
       this.busy.set(false);
     }
+  }
+
+  private entryValidationMessage(error: HttpErrorResponse): string | null {
+    const problem = error.error;
+    if (!problem || typeof problem !== 'object') return null;
+    if (['invalid_entry', 'invalid_expected_date', 'entry_not_editable'].includes(problem.code)
+      && typeof problem.detail === 'string') return problem.detail;
+    if (problem.code === 'validation_failed') {
+      const fields: Record<string, string> = {
+        expectedOn: 'data prevista', occurredOn: 'data efetiva',
+        amount: 'valor', walletId: 'carteira', categoryId: 'categoria',
+        necessity: 'necessidade', description: 'descrição'
+      };
+      const field = Object.keys(problem.errors ?? {}).find(key => fields[key]);
+      return field ? `Confira o campo ${fields[field]}.` : 'Confira os dados do lançamento.';
+    }
+    return null;
   }
 
   private clearEntryEdit(): void {
