@@ -44,6 +44,7 @@ button, input, select { font: inherit; }
   background: var(--sf-white);
 }
 .p-card .p-card-title { font-size: 1.05rem; color: var(--sf-ink); }
+.entries-card .p-card-title { width: 100%; }
 .p-card .p-card-body { padding: 1.15rem 1.25rem; }
 
 /* Page building blocks shared by routed pages. */
