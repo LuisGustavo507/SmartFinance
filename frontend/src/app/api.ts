@@ -135,6 +135,7 @@ export interface Payable {
   seriesId?: number | null;
   occurrenceNumber?: number | null;
   totalOccurrences?: number | null;
+  hasFutureEditable?: boolean;
 }
 
 export interface PayablePayment {

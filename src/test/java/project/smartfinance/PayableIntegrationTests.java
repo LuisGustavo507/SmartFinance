@@ -64,7 +64,8 @@ class PayableIntegrationTests {
         mvc.perform(get("/api/payables").param("month", due.plusMonths(2).toString().substring(0, 7))
                         .cookie(owner))
                 .andExpect(jsonPath("$[0].id").value(id))
-                .andExpect(jsonPath("$[0].status").value("ATRASADA"));
+                .andExpect(jsonPath("$[0].status").value("ATRASADA"))
+                .andExpect(jsonPath("$[0].hasFutureEditable").value(false));
         mvc.perform(mutate(post("/api/payables/{id}/payments", id), csrf, owner)
                         .content("{\"walletId\":%d,\"paidOn\":\"%s\"}".formatted(
                                 walletA, LocalDate.now(ZoneId.of("America/Sao_Paulo")))))
@@ -243,6 +244,8 @@ class PayableIntegrationTests {
                 .andExpect(jsonPath("$[2].dueOn").value("2026-03-31"))
                 .andExpect(jsonPath("$[2].occurrenceNumber").value(3))
                 .andExpect(jsonPath("$[3].dueOn").value("2026-04-30"))
+                .andExpect(jsonPath("$[0].hasFutureEditable").value(true))
+                .andExpect(jsonPath("$[3].hasFutureEditable").value(false))
                 .andReturn();
         String json = created.getResponse().getContentAsString();
         int seriesId = com.jayway.jsonpath.JsonPath.read(json, "$[0].seriesId");
@@ -264,7 +267,9 @@ class PayableIntegrationTests {
                 .andExpect(jsonPath("$.length()").value(3))
                 .andExpect(jsonPath("$[0].dueOn").value("2026-02-10"))
                 .andExpect(jsonPath("$[1].dueOn").value("2026-03-10"))
-                .andExpect(jsonPath("$[2].dueOn").value("2026-04-10"));
+                .andExpect(jsonPath("$[2].dueOn").value("2026-04-10"))
+                .andExpect(jsonPath("$[0].hasFutureEditable").value(true))
+                .andExpect(jsonPath("$[2].hasFutureEditable").value(false));
         mvc.perform(get("/api/payables/series/{id}", seriesId).cookie(owner))
                 .andExpect(jsonPath("$[0].status").value("QUITADA"))
                 .andExpect(jsonPath("$[0].amount").value(20))
@@ -294,7 +299,10 @@ class PayableIntegrationTests {
                 .andExpect(jsonPath("$[0].status").value("QUITADA"))
                 .andExpect(jsonPath("$[1].status").value("CANCELADA"))
                 .andExpect(jsonPath("$[2].status").value("CANCELADA"))
-                .andExpect(jsonPath("$[3].status").value("CANCELADA"));
+                .andExpect(jsonPath("$[3].status").value("CANCELADA"))
+                .andExpect(jsonPath("$[0].hasFutureEditable").value(false))
+                .andExpect(jsonPath("$[2].hasFutureEditable").value(false))
+                .andExpect(jsonPath("$[3].hasFutureEditable").value(false));
         mvc.perform(get("/api/monthly-summary").param("month", "2026-03").cookie(owner))
                 .andExpect(jsonPath("$.pendingExpenses").value(0));
         mvc.perform(get("/api/wallets/{id}", wallet).cookie(owner))

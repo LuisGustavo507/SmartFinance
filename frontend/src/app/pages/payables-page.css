@@ -1,30 +1,157 @@
-.payables-grid {
-  display: grid;
-  grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr);
-  gap: 1.25rem;
-  align-items: stretch;
+.payables-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem 1.5rem;
+  width: 100%;
 }
-.payables-main { display: grid; min-width: 0; }
-.payables-main > p-card { height: 100%; }
-.actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
-.payables-heading { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.5rem; }
-.filter { width: min(100%, 17rem); min-width: 0; }
-.payment-history { border-top: 1px solid var(--p-content-border-color, #ddd); margin-top: 1.25rem; padding-top: 1rem; }
-.payment-history h3 { margin-top: 0; }
-.payment-history .simple-list li { flex-wrap: wrap; }
-.payment-history .simple-list li > .form { width: 100%; }
+.payables-heading-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: .5rem .75rem;
+  margin-left: auto;
+}
+.payables-month-filter { width: min(100%, 17rem); min-width: 0; }
+
+.payable-row { position: relative; display: block !important; padding: 0 !important; }
+.payable-row-trigger {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "date status"
+    "main amount";
+  align-items: center;
+  gap: .3rem .75rem;
+  width: 100%;
+  min-height: 44px;
+  padding: .7rem 3.35rem .7rem .35rem;
+  border: 0;
+  border-radius: .5rem;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.payable-row-trigger:hover,
+.payable-row-trigger:focus-visible { background: var(--sf-sky); }
+.payable-row-trigger:disabled { cursor: default; }
+.payable-row-trigger .list-date { grid-area: date; }
+.payable-row-trigger .list-date.overdue { color: var(--sf-danger); font-weight: 700; }
+.payable-row-trigger .list-main {
+  grid-area: main;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .15rem .35rem;
+  min-width: 0;
+}
+.payable-row-trigger .payable-description {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.payable-row-trigger .tag { flex: 0 0 auto; margin-left: 0; white-space: nowrap; }
+.payable-row-trigger .badge { grid-area: status; justify-self: end; white-space: nowrap; }
+.payable-row-trigger .list-amount { grid-area: amount; justify-self: end; }
+
+.payable-actions-trigger {
+  position: absolute;
+  top: .3rem;
+  right: .2rem;
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: .5rem;
+  background: transparent;
+  color: var(--sf-ink);
+  cursor: pointer;
+}
+.payable-actions-trigger:hover,
+.payable-actions-trigger:focus-visible { background: var(--sf-sky); }
+.payable-actions-trigger:disabled { opacity: .5; cursor: default; }
+
+.payable-row-trigger .badge.pending { background: #E5F2FA; color: #155475; }
+.payable-row-trigger .badge.overdue { background: #FCE8E6; color: #9B3028; }
+.payable-row-trigger .badge.paid { background: #DDF3E8; color: #12603F; }
+.payable-row-trigger .badge.canceled { background: #F1E7D8; color: #6B4A12; }
+
+.payable-context-menu {
+  position: fixed;
+  z-index: 1200;
+  display: grid;
+  gap: .1rem;
+  width: max-content;
+  min-width: 15rem;
+  max-width: min(22rem, calc(100vw - 1rem));
+  padding: .3rem;
+  border: 1px solid var(--sf-border-soft);
+  border-radius: .6rem;
+  background: var(--sf-white);
+  box-shadow: 0 14px 34px rgba(18, 50, 70, .22);
+}
+.payable-context-menu button {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: .55rem .7rem;
+  border: 0;
+  border-radius: .4rem;
+  background: transparent;
+  color: var(--sf-ink);
+  text-align: left;
+  cursor: pointer;
+}
+.payable-context-menu button:hover,
+.payable-context-menu button:focus-visible { background: var(--sf-sky); }
+.payable-context-menu button.danger { color: var(--sf-danger); }
+
+.payment-target {
+  display: grid;
+  gap: .15rem;
+  margin-bottom: .65rem;
+}
 .series-choice { display: flex; align-items: center; gap: .6rem; }
 .series-choice input { width: 1.2rem; height: 1.2rem; }
-.payable-row { flex-wrap: wrap; }
-.payable-row .list-main { display: grid; gap: .2rem; }
-.payable-row .badge { width: fit-content; }
-.payable-row .badge.pending { background: #E5F2FA; color: #155475; }
-.payable-row .badge.overdue { background: #FCE8E6; color: #9B3028; }
-.payable-row .actions { width: 100%; }
-.payable-list { padding-right: .35rem; }
-@media (max-width: 760px) {
-  .payables-grid { grid-template-columns: 1fr; }
+.series-info { margin: .15rem 0; }
+.entry-warning {
+  margin: .2rem 0;
+  padding: .8rem 1rem;
+  border: 1px solid #C58C2F;
+  border-radius: .6rem;
+  color: #65410A;
+  background: #FFF3D4;
 }
-@media (max-width: 599px) {
-  .payable-list { max-height: min(24rem, 48dvh); }
+.modal-history { margin-top: .35rem; }
+.modal-history h3 { margin: 0 0 .25rem; font-size: 1rem; }
+.modal-history-list {
+  max-height: min(15rem, 35dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: .35rem;
+  border-block: 1px solid var(--sf-border-soft);
+}
+.history-row { flex-wrap: wrap; }
+.history-row .list-main { display: grid; gap: .15rem; }
+
+@media (min-width: 760px) {
+  .payable-row-trigger {
+    grid-template-columns: 5.5rem minmax(0, 1fr) auto auto;
+    grid-template-areas: "date main status amount";
+    padding: .75rem 3.35rem .75rem .35rem;
+  }
+  .payable-row-trigger .list-main { flex-wrap: nowrap; overflow: hidden; }
+  .payable-row-trigger .payable-description {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+@media (min-width: 760px) and (pointer: fine) {
+  .payable-row-trigger { padding-right: .35rem; }
+  .payable-actions-trigger { display: none; }
 }

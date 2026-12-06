@@ -22,7 +22,19 @@ class JdbcPayableStore implements PayableStore {
                 o.entidade_id, e.nome, o.descricao, o.necessidade,
                 o.valor, o.data_vencimento, o.cancelada_em, o.criada_em,
                 p.id IS NOT NULL AS paid,
-                o.serie_id, o.numero_ocorrencia, o.total_ocorrencias
+                o.serie_id, o.numero_ocorrencia, o.total_ocorrencias,
+                EXISTS (
+                    SELECT 1
+                    FROM conta_pagar f
+                    LEFT JOIN pagamento_conta_pagar fp ON fp.conta_pagar_id = f.id
+                        AND fp.owner_user_id = f.owner_user_id AND fp.estornado_em IS NULL
+                    WHERE f.owner_user_id = o.owner_user_id
+                        AND o.serie_id IS NOT NULL
+                        AND f.serie_id = o.serie_id
+                        AND f.numero_ocorrencia > o.numero_ocorrencia
+                        AND f.cancelada_em IS NULL
+                        AND fp.id IS NULL
+                ) AS has_future_editable
             FROM conta_pagar o
             JOIN categoria c ON c.id = o.categoria_id AND c.owner_user_id = o.owner_user_id
             LEFT JOIN entidade e ON e.id = o.entidade_id AND e.owner_user_id = o.owner_user_id
@@ -193,7 +205,7 @@ class JdbcPayableStore implements PayableStore {
                 rs.getString(7), Necessity.valueOf(rs.getString(8)), rs.getBigDecimal(9),
                  due, status, rs.getObject(12, OffsetDateTime.class),
                  rs.getObject(14, Integer.class), rs.getObject(15, Integer.class),
-                 rs.getObject(16, Integer.class));
+                 rs.getObject(16, Integer.class), rs.getBoolean(17));
     }
 
     private static PayablePayment toPayment(ResultSet rs) throws SQLException {

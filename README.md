@@ -50,7 +50,7 @@ mais amplo; este README descreve o que o código faz e como executá-lo.
 | `GET /api/payables/series/{seriesId}` | Série completa do usuário, inclusive quitadas e canceladas; alheia/inexistente → `404` |
 | `PUT /api/payables/series/{seriesId}/occurrences/{number}` | Dados de obrigação → atualiza esta e as futuras pendentes/atrasadas; pagas/canceladas preservadas; base não editável → `409` |
 | `POST /api/payables/series/{seriesId}/occurrences/{number}/cancel` | Cancela esta e as futuras ainda pendentes/atrasadas; pagas/canceladas preservadas; base não editável → `409` |
-| `GET /api/payables?month=YYYY-MM` | Contas do mês do vencimento e todas as atrasadas ainda não quitadas; inclui canceladas do mês para consulta histórica |
+| `GET /api/payables?month=YYYY-MM` | Contas do mês do vencimento e todas as atrasadas ainda não quitadas; inclui canceladas do mês para consulta histórica; cada item traz `hasFutureEditable`, indicando se a série possui ocorrência posterior não paga nem cancelada |
 | `GET /api/payables/{id}` | Conta própria; `404` para alheia/inexistente |
 | `PUT /api/payables/{id}` | Corrige obrigação sem pagamento válido; `409` após quitação/cancelamento |
 | `POST /api/payables/{id}/cancel` | Cancela obrigação sem pagamento válido → `204`; não altera saldo; histórico preservado |
@@ -208,10 +208,18 @@ de despesa comum/cartão são fluxos independentes: pagar a obrigação nunca
 gera outro lançamento, mas dois cadastros manuais parecidos não são
 deduplicados automaticamente.
 
-Na tela, a escolha do mês atualiza a lista sem botão de consulta; a ação
-**Pagar** abre um diálogo e o histórico da conta selecionada aparece no próprio
-card de vencimentos. Contas já quitadas ou canceladas continuam com acesso ao
-histórico, sem ação de pagamento.
+Na tela, a escolha do mês atualiza a lista sem botão de consulta e o botão
+**Registrar conta** abre o cadastro em um diálogo. Cada linha mostra descrição,
+vencimento, série, situação e valor, sem botões individuais de ação. O clique
+esquerdo abre o diálogo de correção; contas quitadas ou canceladas abrem os
+mesmos dados em modo somente leitura, com o histórico de pagamentos expandido.
+No desktop, o clique direito (ou `Shift+F10`/tecla Menu) abre o menu de contexto;
+em telas estreitas ou com toque, um botão de ações discreto faz o mesmo. O menu
+mostra apenas o que se aplica: **Pagar conta**, **Cancelar conta**, **Cancelar
+esta e futuras contas** quando existir ocorrência futura editável e, para conta
+quitada, **Estornar pagamento**. O estorno abre um diálogo enxuto que exige
+apenas o motivo. Contas canceladas não oferecem menu. O histórico é somente
+leitura e não contém ação de estorno.
 
 Uma série de contas a pagar contém de **1 a 120** obrigações mensais, criadas
 numa única transação. O primeiro vencimento pode ser passado, presente ou

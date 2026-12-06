@@ -5,191 +5,267 @@
   </div>
 </header>
 
-@if (error() && !paymentOpen()) { <p class="alert" role="alert">{{ error() }}</p> }
-@if (notice()) { <p class="notice" role="status">{{ notice() }}</p> }
+<p-card id="payable-list" styleClass="payables-card">
+  <ng-template #title>
+    <div class="payables-heading">
+      <span>Vencimentos e atrasadas</span>
+      <div class="payables-heading-actions">
+        <div class="payables-month-filter" role="group" aria-label="Mês de referência">
+          <app-month-navigation inputId="payables-month" [month]="month" [showLabel]="false"
+                                (monthChange)="changeMonth($event)" />
+        </div>
+        <p-button id="payable-create-trigger" label="Registrar conta" icon="pi pi-plus"
+                  [disabled]="busy()" (onClick)="openCreate()" />
+      </div>
+    </div>
+  </ng-template>
+  @if (notice()) { <p class="notice" role="status">{{ notice() }}</p> }
+  @if (error()) { <p class="alert" role="alert">{{ error() }}</p> }
+  <p class="muted">Contas atrasadas de meses anteriores continuam aparecendo.</p>
 
-<div class="payables-grid">
-  <p-card [header]="editingId === null ? 'Nova conta a pagar' : 'Corrigir conta a pagar'">
-    <form (ngSubmit)="save()" class="form">
-      <label for="payable-category">Categoria de despesa</label>
-      <select id="payable-category" name="category" [(ngModel)]="categoryId" required>
+  @if (loading()) {
+    <p role="status">Carregando contas...</p>
+  } @else if (loadFailed()) {
+    <p>Não foi possível consultar as contas.</p>
+    <p-button label="Tentar novamente" severity="secondary" (onClick)="load()" />
+  } @else if (!payables().length) {
+    <p class="empty">Nenhuma conta neste mês nem atrasada. Use Registrar conta para começar.</p>
+  } @else {
+    <ul class="simple-list payable-list" aria-label="Vencimentos e contas atrasadas">
+      @for (payable of payables(); track payable.id) {
+        <li class="payable-row">
+          <button type="button" class="payable-row-trigger" [disabled]="busy()"
+                  [attr.aria-label]="rowAriaLabel(payable)"
+                  (click)="openEdit(payable, $any($event.currentTarget))"
+                  (contextmenu)="openContextMenu($event, payable, $any($event.currentTarget))"
+                  (keydown)="rowKeydown($event, payable, $any($event.currentTarget))">
+            <span class="list-date" [class.overdue]="payable.status === 'ATRASADA'">
+              {{ shortDate(payable.dueOn) }}
+            </span>
+            <span class="list-main">
+              <strong class="payable-description">{{ payable.description || payable.categoryName }}</strong>
+              @if (payable.seriesId) {
+                <small class="tag">Série {{ payable.occurrenceNumber }}/{{ payable.totalOccurrences }}</small>
+              }
+            </span>
+            <span class="badge"
+                  [class.pending]="payable.status === 'PENDENTE'"
+                  [class.overdue]="payable.status === 'ATRASADA'"
+                  [class.paid]="payable.status === 'QUITADA'"
+                  [class.canceled]="payable.status === 'CANCELADA'">
+              {{ statusLabel(payable) }}
+            </span>
+            <strong class="list-amount">{{ money(payable.amount) }}</strong>
+          </button>
+          <button type="button" class="payable-actions-trigger" [disabled]="busy()"
+                  [attr.aria-label]="'Ações da conta: ' + payableLabel(payable)"
+                  aria-haspopup="menu"
+                  [attr.aria-expanded]="contextMenu()?.payable?.id === payable.id"
+                  (click)="openActions($event, payable, $any($event.currentTarget))">
+            <i class="pi pi-bars" aria-hidden="true"></i>
+          </button>
+        </li>
+      }
+    </ul>
+  }
+</p-card>
+
+<app-maintenance-dialog #createDialog dialogTitle="Registrar conta a pagar"
+                        maxWidth="36rem" fallbackFocusSelector="#payable-create-trigger"
+                        [visible]="createOpen()" [hasUnsavedChanges]="createDirty"
+                        [busy]="busy()" (closeRequested)="closeCreate()">
+  <form (ngSubmit)="saveCreate()" class="form">
+    <label for="payable-category">Categoria de despesa</label>
+    <select id="payable-category" name="category" [(ngModel)]="categoryId" required>
+      <option [ngValue]="null">Selecione</option>
+      @for (category of store.expenseCategories(); track category.id) {
+        <option [ngValue]="category.id">{{ category.name }}</option>
+      }
+    </select>
+    @if (!store.expenseCategories().length) {
+      <p class="muted">Cadastre uma categoria de despesa antes de registrar a conta.</p>
+    }
+
+    <label for="payable-necessity">Necessidade</label>
+    <select id="payable-necessity" name="necessity" [(ngModel)]="necessity" required>
+      <option [ngValue]="null">Selecione</option>
+      <option value="NECESSARIA">Necessária</option>
+      <option value="NEUTRA">Neutra</option>
+      <option value="FUTIL">Fútil</option>
+    </select>
+
+    <label for="payable-entity">Entidade (opcional)</label>
+    <select id="payable-entity" name="entity" [(ngModel)]="entityId">
+      <option [ngValue]="null">Sem entidade</option>
+      @for (entity of store.counterparties(); track entity.id) {
+        @if (entity.active) { <option [ngValue]="entity.id">{{ entity.name }}</option> }
+      }
+    </select>
+
+    <label for="payable-description">Descrição (opcional)</label>
+    <input pInputText id="payable-description" name="description"
+           [(ngModel)]="description" maxlength="255" />
+
+    <label for="payable-amount">Valor integral</label>
+    <app-money-field inputId="payable-amount" name="amount" [(ngModel)]="amount" required />
+
+    <label for="payable-due">Vencimento</label>
+    <app-date-field inputId="payable-due" name="due" [(ngModel)]="dueOn" required />
+
+    <label class="series-choice" for="payable-in-series">
+      <input id="payable-in-series" type="checkbox" name="inSeries" [(ngModel)]="inSeries" />
+      Repetir mensalmente
+    </label>
+    @if (inSeries) {
+      <label for="payable-months">Quantidade de meses (1 a 120)</label>
+      <input pInputText id="payable-months" type="number" name="totalOccurrences"
+             [(ngModel)]="totalOccurrences" min="1" max="120" step="1" required />
+      <small class="muted">Uma conta por mês, a partir do vencimento informado. Nenhuma será paga automaticamente.</small>
+    }
+
+    @if (createError()) { <p class="alert" role="alert">{{ createError() }}</p> }
+    <div class="form-actions">
+      <p-button type="button" label="Cancelar" severity="secondary" [text]="true"
+                [disabled]="busy()" (onClick)="createDialog.requestClose()" />
+      <p-button type="submit"
+                [label]="inSeries ? 'Cadastrar série' : 'Cadastrar conta'"
+                [loading]="busy()" [disabled]="createDisabled()" />
+    </div>
+  </form>
+</app-maintenance-dialog>
+
+<app-maintenance-dialog #editDialog
+                        [dialogTitle]="editReadOnly() ? 'Detalhes da conta a pagar' : 'Corrigir conta a pagar'"
+                        maxWidth="40rem" fallbackFocusSelector="#payable-list .payable-row-trigger"
+                        [visible]="editOpen()" [hasUnsavedChanges]="editDirty"
+                        [busy]="busy()" (closeRequested)="closeEdit()">
+  @if (editing(); as payable) {
+    @if (editReadOnly()) {
+      <p class="entry-warning" role="status">
+        {{ payable.status === 'CANCELADA'
+          ? 'Esta conta foi cancelada. Alterações não estão disponíveis.'
+          : 'Esta conta já foi quitada. Alterações não estão disponíveis.' }}
+      </p>
+    }
+
+    <form (ngSubmit)="saveEdit('single')" class="form">
+      <label for="edit-payable-category">Categoria de despesa</label>
+      <select id="edit-payable-category" name="edit-category" [(ngModel)]="editCategoryId"
+              [disabled]="editReadOnly() || busy()" required>
         <option [ngValue]="null">Selecione</option>
-        @for (category of store.expenseCategories(); track category.id) {
-          <option [ngValue]="category.id">{{ category.name }}</option>
+        @for (category of store.categories(); track category.id) {
+          @if (category.kind === 'DESPESA' && (category.active || category.id === payable.categoryId)) {
+            <option [ngValue]="category.id">
+              {{ category.name }}{{ category.active ? '' : ' (inativa)' }}
+            </option>
+          }
         }
       </select>
-      @if (!store.expenseCategories().length) {
-        <p class="muted">Cadastre uma categoria de despesa antes de registrar a conta.</p>
-      }
 
-      <label for="payable-necessity">Necessidade</label>
-      <select id="payable-necessity" name="necessity" [(ngModel)]="necessity" required>
+      <label for="edit-payable-necessity">Necessidade</label>
+      <select id="edit-payable-necessity" name="edit-necessity" [(ngModel)]="editNecessity"
+              [disabled]="editReadOnly() || busy()" required>
         <option [ngValue]="null">Selecione</option>
         <option value="NECESSARIA">Necessária</option>
         <option value="NEUTRA">Neutra</option>
         <option value="FUTIL">Fútil</option>
       </select>
 
-      <label for="payable-entity">Entidade (opcional)</label>
-      <select id="payable-entity" name="entity" [(ngModel)]="entityId">
+      <label for="edit-payable-entity">Entidade (opcional)</label>
+      <select id="edit-payable-entity" name="edit-entity" [(ngModel)]="editEntityId"
+              [disabled]="editReadOnly() || busy()">
         <option [ngValue]="null">Sem entidade</option>
         @for (entity of store.counterparties(); track entity.id) {
-          @if (entity.active) { <option [ngValue]="entity.id">{{ entity.name }}</option> }
+          @if (entity.active || entity.id === payable.entityId) {
+            <option [ngValue]="entity.id">
+              {{ entity.name }}{{ entity.active ? '' : ' (inativa)' }}
+            </option>
+          }
         }
       </select>
 
-      <label for="payable-description">Descrição (opcional)</label>
-      <input pInputText id="payable-description" name="description"
-             [(ngModel)]="description" maxlength="255" />
+      <label for="edit-payable-description">Descrição (opcional)</label>
+      <input pInputText id="edit-payable-description" name="edit-description"
+             [(ngModel)]="editDescription" [disabled]="editReadOnly() || busy()" maxlength="255" />
 
-      <label for="payable-amount">Valor integral</label>
-      <app-money-field inputId="payable-amount" name="amount" [(ngModel)]="amount" required />
+      <label for="edit-payable-amount">Valor integral</label>
+      <app-money-field inputId="edit-payable-amount" name="edit-amount"
+                       [(ngModel)]="editAmount" [disabled]="editReadOnly() || busy()" />
 
-      <label for="payable-due">Vencimento</label>
-      <app-date-field inputId="payable-due" name="due" [(ngModel)]="dueOn" required />
+      <label for="edit-payable-due">Vencimento</label>
+      <app-date-field inputId="edit-payable-due" name="edit-due"
+                      [(ngModel)]="editDueOn" [disabled]="editReadOnly() || busy()" required />
 
-      @if (editingId === null) {
-        <label class="series-choice" for="payable-in-series">
-          <input id="payable-in-series" type="checkbox" name="inSeries" [(ngModel)]="inSeries" />
-          Repetir mensalmente
-        </label>
-        @if (inSeries) {
-          <label for="payable-months">Quantidade de meses (1 a 120)</label>
-          <input pInputText id="payable-months" type="number" name="totalOccurrences"
-                 [(ngModel)]="totalOccurrences" min="1" max="120" step="1" required />
-          <small class="muted">Uma conta por mês, a partir do vencimento informado. Nenhuma será paga automaticamente.</small>
-        }
-      } @else if (editingSeriesFrom) {
-        <p class="muted">Esta conta e as seguintes ainda não pagas serão atualizadas. Pagas e canceladas serão preservadas; as datas seguintes usarão o novo vencimento como referência.</p>
+      @if (payable.seriesId) {
+        <p class="muted series-info">
+          Série {{ payable.occurrenceNumber }}/{{ payable.totalOccurrences }}
+        </p>
       }
-      <div class="form-actions">
-        @if (editingId !== null) {
-          <p-button type="button" label="Descartar edição" severity="secondary"
-                    [text]="true" [disabled]="busy()" (onClick)="resetForm()" />
-        }
-        <p-button type="submit" [label]="editingId === null ? (inSeries ? 'Cadastrar série' : 'Cadastrar conta') : (editingSeriesFrom ? 'Salvar esta e futuras' : 'Salvar correção')"
-                  [loading]="busy()" [disabled]="busy() || !categoryId || !necessity || !amount || !dueOn ||
-                    (inSeries && (!totalOccurrences || totalOccurrences < 1 || totalOccurrences > 120))" />
-      </div>
-    </form>
-  </p-card>
 
-  <div class="payables-main">
-    <p-card>
-      <ng-template #title>
-        <div class="payables-heading">
-          <span>Vencimentos e atrasadas</span>
-          <div class="filter" role="group" aria-label="Mês de referência">
-            <app-month-navigation inputId="payables-month" [month]="month" [showLabel]="false"
-                                  (monthChange)="changeMonth($event)" />
-          </div>
-        </div>
-      </ng-template>
-      <p class="muted">Contas atrasadas aparecem mesmo quando venceram em outro mês.</p>
-      @if (loading()) {
-        <p role="status">Carregando contas...</p>
-      } @else if (loadFailed()) {
-        <p>Não foi possível consultar as contas.</p>
-        <p-button label="Tentar novamente" severity="secondary" (onClick)="load()" />
-      } @else if (!payables().length) {
-        <p class="empty">Nenhuma conta neste mês nem atrasada. Cadastre uma acima para começar.</p>
-      } @else {
-        <ul class="simple-list scroll-area payable-list" tabindex="0"
-            aria-label="Vencimentos e contas atrasadas">
-          @for (payable of payables(); track payable.id) {
-            <li class="payable-row">
-              <span class="list-main">
-                <strong>{{ payable.description || payable.categoryName }}</strong>
-                <small>{{ shortDate(payable.dueOn) }} · {{ payable.categoryName }}
-                  @if (payable.entityName) { · {{ payable.entityName }} }
-                  @if (payable.seriesId) { · Série {{ payable.occurrenceNumber }}/{{ payable.totalOccurrences }} }
-                </small>
-                <small class="badge" [class.pending]="payable.status === 'PENDENTE'"
-                       [class.overdue]="payable.status === 'ATRASADA'"
-                       [class.inactive]="payable.status === 'CANCELADA'">
-                  {{ payable.status === 'ATRASADA' ? 'Atrasada' :
-                     payable.status === 'QUITADA' ? 'Quitada' :
-                     payable.status === 'CANCELADA' ? 'Cancelada' : 'Pendente' }}
-                </small>
-              </span>
-              <strong class="list-amount">{{ money(payable.amount) }}</strong>
-              <div class="actions">
-                @if (payable.status === 'PENDENTE' || payable.status === 'ATRASADA') {
-                  <p-button label="Pagar" [disabled]="busy()"
-                            (onClick)="openPayment(payable)" />
-                  <p-button label="Editar" severity="secondary" [text]="true" [disabled]="busy()"
-                             (onClick)="startEdit(payable)" />
-                  @if (payable.seriesId) {
-                    <p-button label="Editar esta e futuras" severity="secondary" [text]="true"
-                              [disabled]="busy()" (onClick)="startEdit(payable, true)" />
-                  }
-                  <p-button label="Cancelar conta" severity="danger" [text]="true"
-                             [disabled]="busy()" (onClick)="cancel(payable)" />
-                  @if (payable.seriesId) {
-                    <p-button label="Cancelar esta e futuras" severity="danger" [text]="true"
-                              [disabled]="busy()" (onClick)="cancelFuture(payable)" />
-                  }
-                }
-                <p-button label="Histórico" severity="secondary" [text]="true"
-                          [attr.aria-label]="'Histórico de pagamentos de ' + (payable.description || payable.categoryName)"
-                          (onClick)="select(payable)" />
-              </div>
-            </li>
+      <p-button type="button" [label]="historyOpen() ? 'Ocultar histórico' : 'Ver histórico'"
+                severity="secondary" [text]="true" [disabled]="busy()"
+                (onClick)="toggleHistory()" />
+
+      @if (historyOpen()) {
+        <section class="modal-history" aria-label="Histórico de pagamentos">
+          <h3>Histórico de pagamentos</h3>
+          @if (paymentsLoading()) {
+            <p role="status">Carregando pagamentos...</p>
+          } @else if (paymentsLoadFailed()) {
+            <p>Não foi possível consultar os pagamentos.</p>
+            <p-button label="Tentar novamente" severity="secondary" [disabled]="busy()"
+                      (onClick)="retryHistory()" />
+          } @else if (!payments().length) {
+            <p class="muted">Ainda não há pagamentos registrados.</p>
+          } @else {
+            <ul class="simple-list modal-history-list" tabindex="0" aria-label="Pagamentos registrados">
+              @for (payment of payments(); track payment.id) {
+                <li class="history-row">
+                  <span class="list-main">
+                    {{ money(payment.amount) }} · {{ shortDate(payment.paidOn) }}
+                    @if (payment.reversedAt) {
+                      <small class="muted">Estornado · {{ payment.reversalReason }}</small>
+                    }
+                  </span>
+                </li>
+              }
+            </ul>
           }
-        </ul>
-      }
-      @if (selected(); as payable) {
-        <section class="payment-history" aria-label="Histórico de pagamentos">
-        <h3>Histórico de pagamentos</h3>
-        <p class="muted">{{ payable.description || payable.categoryName }} · {{ money(payable.amount) }}</p>
-        @if (paymentsLoading()) {
-          <p role="status">Carregando pagamentos...</p>
-        } @else if (paymentsLoadFailed()) {
-          <p>Não foi possível consultar os pagamentos.</p>
-          <p-button label="Tentar novamente" severity="secondary"
-                     (onClick)="select(payable)" />
-        } @else if (!payments().length) {
-          <p class="muted">Ainda não há pagamentos registrados.</p>
-        } @else {
-          <ul class="simple-list">
-            @for (payment of payments(); track payment.id) {
-              <li>
-                <span class="list-main">
-                  {{ money(payment.amount) }} · {{ shortDate(payment.paidOn) }}
-                  @if (payment.reversedAt) {
-                    <small>Estornado · {{ payment.reversalReason }}</small>
-                  }
-                </span>
-                @if (!payment.reversedAt) {
-                  <div class="form">
-                    <label [for]="'reverse-reason-' + payment.id">Motivo da correção</label>
-                    <input pInputText [id]="'reverse-reason-' + payment.id"
-                           [name]="'reason-' + payment.id" [(ngModel)]="reversalReason" maxlength="255" />
-                    <div class="form-actions">
-                      <p-button label="Estornar registro" severity="danger"
-                                [disabled]="busy() || !reversalReason.trim()" (onClick)="reverse(payment)" />
-                    </div>
-                  </div>
-                }
-              </li>
-            }
-          </ul>
-        }
         </section>
       }
-    </p-card>
-  </div>
-</div>
 
-<app-maintenance-dialog #paymentDialog
-                        [dialogTitle]="selected()?.description || selected()?.categoryName || 'Pagar conta'"
+      @if (editError()) { <p class="alert" role="alert">{{ editError() }}</p> }
+      <div class="form-actions">
+        @if (editReadOnly()) {
+          <p-button type="button" label="Fechar" severity="secondary" [text]="true"
+                    (onClick)="editDialog.requestClose()" />
+        } @else {
+          <p-button type="button" label="Descartar edição" severity="secondary" [text]="true"
+                    [disabled]="busy()" (onClick)="editDialog.requestClose()" />
+          @if (canSaveFuture()) {
+            <p-button type="button" label="Salvar esta e futuras contas" severity="secondary"
+                      [outlined]="true" [loading]="busy()" [disabled]="editDisabled()"
+                      (onClick)="saveEdit('future')" />
+          }
+          <p-button type="submit" label="Salvar correção" [loading]="busy()"
+                    [disabled]="editDisabled()" />
+        }
+      </div>
+    </form>
+  }
+</app-maintenance-dialog>
+
+<app-maintenance-dialog #paymentDialog dialogTitle="Registrar pagamento"
+                        fallbackFocusSelector="#payable-list .payable-row-trigger"
                         [visible]="paymentOpen()" [busy]="busy()"
                         (closeRequested)="closePayment()">
-  @if (selected(); as payable) {
-    @if (error()) { <p class="alert" role="alert">{{ error() }}</p> }
-    <p><strong>{{ money(payable.amount) }}</strong> · vencimento {{ shortDate(payable.dueOn) }}</p>
+  @if (paymentTarget(); as payable) {
+    <div class="payment-target">
+      <strong>{{ payable.description || payable.categoryName }}</strong>
+      <span class="muted">Vencimento {{ shortDate(payable.dueOn) }}</span>
+    </div>
+    @if (paymentError()) { <p class="alert" role="alert">{{ paymentError() }}</p> }
     <form (ngSubmit)="pay()" class="form">
-      <p>Confirme o valor integral da conta; ajuste-o se a estimativa mudou. Não é pagamento parcial.</p>
       <label for="payment-amount">Valor integral a pagar</label>
       <app-money-field inputId="payment-amount" name="paymentAmount"
                        [(ngModel)]="paymentAmount" required />
@@ -205,10 +281,45 @@
       <div class="form-actions">
         <p-button type="button" label="Voltar" severity="secondary" [text]="true"
                   (onClick)="paymentDialog.requestClose()" />
-        <p-button type="submit" label="Registrar pagamento integral"
-                  [loading]="busy()" [disabled]="busy() || !walletId || !paidOn ||
-                    paymentAmount === null || paymentAmount <= 0" />
+        <p-button type="submit" label="Registrar compra"
+                  [loading]="busy()" [disabled]="paymentDisabled()" />
       </div>
     </form>
   }
 </app-maintenance-dialog>
+
+<app-maintenance-dialog #reversalDialog dialogTitle="Estornar pagamento"
+                        fallbackFocusSelector="#payable-list .payable-row-trigger"
+                        [visible]="reversalOpen()" [busy]="busy()"
+                        (closeRequested)="closeReversal()">
+  @if (reversalTarget()) {
+    <form (ngSubmit)="reverse()" class="form">
+      <label for="reversal-reason">Motivo da correção</label>
+      <textarea id="reversal-reason" name="reversalReason" [(ngModel)]="reversalReason"
+                maxlength="255" rows="3" required></textarea>
+      @if (reversalError()) { <p class="alert" role="alert">{{ reversalError() }}</p> }
+      <div class="form-actions">
+        <p-button type="submit" label="Estornar registro" severity="danger"
+                  [loading]="busy()" [disabled]="busy() || !reversalReason.trim()" />
+      </div>
+    </form>
+  }
+</app-maintenance-dialog>
+
+@if (contextMenu(); as menu) {
+  <div class="payable-context-menu" role="menu" (keydown)="menuKeydown($event)"
+       [style.left.px]="menu.x" [style.top.px]="menu.y">
+    @if (menu.payable.status === 'QUITADA') {
+      <button type="button" role="menuitem" class="danger"
+              (click)="startReversal(menu.payable)">Estornar pagamento</button>
+    } @else if (isEditable(menu.payable)) {
+      <button type="button" role="menuitem" (click)="openPayment(menu.payable)">Pagar conta</button>
+      <button type="button" role="menuitem" class="danger"
+              (click)="cancel(menu.payable)">Cancelar conta</button>
+      @if (canCancelFuture(menu.payable)) {
+        <button type="button" role="menuitem" class="danger"
+                (click)="cancelFuture(menu.payable)">Cancelar esta e futuras contas</button>
+      }
+    }
+  </div>
+}
