@@ -57,17 +57,34 @@
     </div>
     @if (store.error()) { <p class="alert" role="alert">{{ store.error() }}</p> }
   }
+  <p class="muted">Compras no cartão aparecem no mês da compra; as parcelas entram no resumo no mês de cada fatura.</p>
   @if (store.entriesLoading()) {
     <p role="status">Carregando lançamentos de {{ monthLabel(store.selectedMonth) }}...</p>
   } @else if (store.entriesLoadFailed()) {
     <p>Não foi possível carregar este mês.</p>
-    <p-button label="Tentar novamente" severity="secondary" (onClick)="store.loadEntries()" />
-  } @else if (store.entries().length === 0) {
+    <p-button label="Tentar novamente" severity="secondary" (onClick)="store.loadEntries(true)" />
+  } @else if (monthRows().length === 0) {
     <p class="empty">Não há lançamentos neste mês.</p>
   } @else {
     <ul class="simple-list">
-      @for (entry of store.entries(); track entry.id) {
+      @for (entry of monthRows(); track (isPurchase(entry) ? 'card-' : 'wallet-') + entry.id) {
         <li class="entry-list-item">
+          @if (isPurchase(entry)) {
+          <button type="button" class="entry-row-trigger" [disabled]="store.busy()"
+                  [attr.aria-label]="'Detalhes da compra no cartão: ' +
+                    (entry.description || 'Sem descrição') + ', ' + money(entry.totalAmount)"
+                  (click)="openPurchase(entry, $event.currentTarget)">
+            <span class="list-date">{{ shortDate(entry.purchasedOn) }}</span>
+            <span class="list-main">
+              {{ entry.description || 'Sem descrição' }}
+              <small class="muted"> · Cartão: {{ store.cardLabel(entry.cardId) }}</small>
+              <small class="tag">{{ entry.installmentCount }} {{ entry.installmentCount === 1 ? 'parcela' : 'parcelas' }}</small>
+              @if (entry.status !== 'ATIVA') { <small class="tag">{{ entry.status === 'CANCELADA' ? 'cancelada' : 'estornada' }}</small> }
+            </span>
+            <strong class="list-amount">− {{ money(entry.totalAmount) }}</strong>
+            <i class="pi pi-chevron-right" aria-hidden="true"></i>
+          </button>
+          } @else {
           <button type="button" class="entry-row-trigger" [disabled]="store.busy()"
                   [attr.aria-label]="'Editar lançamento: ' +
                     (entry.description || 'Sem descrição') + ', ' + money(entry.amount)"
@@ -87,6 +104,7 @@
             </strong>
             <i class="pi pi-chevron-right" aria-hidden="true"></i>
           </button>
+          }
         </li>
       }
     </ul>
@@ -262,6 +280,67 @@
       <p class="entry-warning inline-feedback" role="alert">{{ store.entryWarning() }}</p>
     }
   </form>
+</app-maintenance-dialog>
+
+<app-maintenance-dialog #purchaseEdit dialogTitle="Detalhes da compra no cartão"
+                        maxWidth="36rem" fallbackFocusSelector="#entry-list .entry-row-trigger"
+                        [visible]="editingPurchase() !== null" [hasUnsavedChanges]="purchaseDirty"
+                        [busy]="store.busy()" (closeRequested)="closePurchase()">
+  @if (editingPurchase(); as purchase) {
+    <p class="muted">
+      {{ shortDate(purchase.purchasedOn) }} · {{ store.cardLabel(purchase.cardId) }} ·
+      {{ money(purchase.totalAmount) }} · {{ purchase.installmentCount }}
+      {{ purchase.installmentCount === 1 ? 'parcela' : 'parcelas' }}.
+      Valor, data, cartão e parcelas não podem ser alterados. Para corrigir esses dados, estorne a compra em Faturas.
+    </p>
+    @if (!purchaseEditable(purchase)) {
+      <p class="entry-warning" role="status">
+        {{ purchase.status !== 'ATIVA'
+          ? 'Esta compra foi estornada ou cancelada. Somente a entidade pode ser corrigida.'
+          : 'Uma fatura desta compra já foi encerrada. Somente a entidade pode ser corrigida.' }}
+      </p>
+    }
+    <form (ngSubmit)="savePurchase()" class="form">
+      <label for="purchase-edit-category">Categoria</label>
+      <select id="purchase-edit-category" name="purchase-edit-category"
+              [(ngModel)]="purchaseCategoryId" [disabled]="!purchaseEditable(purchase) || store.busy()" required>
+        @for (category of store.categories(); track category.id) {
+          @if (category.kind === 'DESPESA' && (category.active || category.id === purchase.categoryId)) {
+            <option [ngValue]="category.id">{{ category.name }}{{ category.active ? '' : ' (inativa)' }}</option>
+          }
+        }
+      </select>
+      <label for="purchase-edit-necessity">Necessidade</label>
+      <select id="purchase-edit-necessity" name="purchase-edit-necessity"
+              [(ngModel)]="purchaseNecessity" [disabled]="!purchaseEditable(purchase) || store.busy()" required>
+        <option value="NECESSARIA">Necessária</option>
+        <option value="NEUTRA">Neutra</option>
+        <option value="FUTIL">Fútil</option>
+      </select>
+      <label for="purchase-edit-description">Descrição (opcional)</label>
+      <input pInputText id="purchase-edit-description" name="purchase-edit-description"
+             [(ngModel)]="purchaseDescription" [disabled]="!purchaseEditable(purchase) || store.busy()"
+             maxlength="255" />
+      <label for="purchase-edit-entity">Entidade (opcional)</label>
+      <select id="purchase-edit-entity" name="purchase-edit-entity"
+              [(ngModel)]="purchaseEntityId" [disabled]="store.busy()">
+        <option [ngValue]="null">Sem entidade</option>
+        @for (entity of store.counterparties(); track entity.id) {
+          @if (entity.active || entity.id === purchase.entityId) {
+            <option [ngValue]="entity.id">{{ entity.name }}{{ entity.active ? '' : ' (inativa)' }}</option>
+          }
+        }
+      </select>
+      @if (store.error()) { <p class="alert" role="alert">{{ store.error() }}</p> }
+      <div class="form-actions">
+        <p-button type="button" label="Fechar" severity="secondary" [text]="true"
+                  [disabled]="store.busy()" (onClick)="purchaseEdit.requestClose()" />
+        <p-button type="submit" label="Salvar alterações" [loading]="store.busy()"
+                  [disabled]="store.busy() || !purchaseDirty() ||
+                    (!purchaseEditable(purchase) && purchaseEntityId === purchase.entityId)" />
+      </div>
+    </form>
+  }
 </app-maintenance-dialog>
 
 <app-maintenance-dialog #entryEdit

@@ -18,7 +18,7 @@ const installment = {
   id: 11, purchaseId: 7, statementId: 21, number: 1, amount: 50, status: 'ATIVA' as const,
   description: 'Compra Gold', categoryId: 5, categoryName: 'Mercado',
   entityId: null, entityName: null, statementDueDate: '2026-12-05',
-  statementReferenceMonth: '2026-12'
+  statementReferenceMonth: '2026-12', statementStatus: 'ABERTA' as const
 };
 
 const statement: CardStatement = {

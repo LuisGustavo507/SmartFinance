@@ -24,6 +24,13 @@ public interface CardPurchaseStore {
 
     CardPurchase findPurchase(int ownerUserId, int purchaseId);
 
+    List<CardPurchase> listPurchases(int ownerUserId, YearMonth month);
+
+    boolean updateDetails(int ownerUserId, int purchaseId, int categoryId,
+            Integer entityId, String description, String necessity);
+
+    boolean detailsEditable(int ownerUserId, int purchaseId);
+
     List<CardStatement> listStatements(int ownerUserId, YearMonth month);
 
     Optional<CardStatement> findStatement(int ownerUserId, int statementId);

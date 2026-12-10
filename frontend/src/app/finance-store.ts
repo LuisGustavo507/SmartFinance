@@ -15,6 +15,7 @@ export class FinanceStore {
   readonly categories = signal<Category[]>([]);
   readonly counterparties = signal<Counterparty[]>([]);
   readonly entries = signal<Entry[]>([]);
+  readonly monthPurchases = signal<CardPurchase[]>([]);
   readonly recentEntries = signal<Entry[]>([]);
   readonly homeOverview = signal<AnnualOverview | null>(null);
   readonly homeLoading = signal(false);
@@ -522,6 +523,7 @@ export class FinanceStore {
         this.entryDescription = '';
         this.entryAmount = null;
         this.entryNewEntityName = '';
+        this.selectedMonth = this.purchaseDate.slice(0, 7);
         this.notice.set(`Compra registrada. Primeira parcela em ${this.statementMonth}. Consulte a página Faturas.`);
       }
       return created;
@@ -928,7 +930,7 @@ export class FinanceStore {
     }
   }
 
-  async loadEntries(): Promise<void> {
+  async loadEntries(includePurchases = false): Promise<void> {
     this.error.set('');
     const requestId = ++this.entriesRequest;
     this.entriesLoading.set(true);
@@ -936,12 +938,14 @@ export class FinanceStore {
     try {
       const month = this.selectedMonth;
       const entityId = this.filterEntityId;
-      const [entries, summary] = await Promise.all([
+      const [entries, purchases, summary] = await Promise.all([
         firstValueFrom(this.api.entries(month, entityId)),
+        includePurchases ? firstValueFrom(this.api.cardPurchases(month)) : Promise.resolve(null),
         firstValueFrom(this.api.monthlySummary(month, entityId))
       ]);
       if (requestId === this.entriesRequest) {
         this.entries.set(entries);
+        if (purchases !== null) this.monthPurchases.set(purchases);
         this.monthlySummary.set(summary);
       }
     } catch (error) {

@@ -972,7 +972,7 @@ describe('FinanceStore', () => {
     const installment = { id: 11, purchaseId: 7, statementId: 21, number: 1, amount: 50,
       status: 'ATIVA' as const, description: 'Compras', categoryId: 4, categoryName: 'Mercado',
       entityId: 5, entityName: 'Fornecedor A', statementDueDate: '2026-12-05',
-      statementReferenceMonth: '2026-12' };
+      statementReferenceMonth: '2026-12', statementStatus: 'ABERTA' as const };
     store.startPurchaseEntityEdit(installment);
     expect(store.editingPurchaseEntityId).toBe(7);
     store.purchaseEntitySelection = null;

@@ -1,4 +1,6 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject, OnInit, signal } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { firstValueFrom } from 'rxjs';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
@@ -6,7 +8,7 @@ import { CardModule } from 'primeng/card';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
 import { FinanceStore } from '../finance-store';
-import { Entry } from '../api';
+import { Api, CardPurchase, Entry, Necessity } from '../api';
 import { money, monthLabel, necessityLabel, shortDate } from '../format';
 import { DateField } from '../date-field';
 import { MaintenanceDialog } from '../maintenance-dialog';
@@ -23,9 +25,10 @@ import { ActionConfirmation } from '../action-confirmation';
   templateUrl: './entries-page.html',
   styleUrl: './entries-page.css'
 })
-export class EntriesPage {
+export class EntriesPage implements OnInit {
   readonly store = inject(FinanceStore);
   private readonly confirmation = inject(ActionConfirmation);
+  private readonly api = inject(Api);
   readonly money = money;
   readonly monthLabel = monthLabel;
   readonly shortDate = shortDate;
@@ -36,6 +39,11 @@ export class EntriesPage {
   readonly editOpen = signal(false);
   readonly selectedEntryId = signal<number | null>(null);
   readonly editingEntry = signal<Entry | null>(null);
+  readonly editingPurchase = signal<CardPurchase | null>(null);
+  purchaseCategoryId: number | null = null;
+  purchaseNecessity: Necessity | null = null;
+  purchaseDescription = '';
+  purchaseEntityId: number | null = null;
   readonly modalSeries = signal<Entry[]>([]);
   readonly seriesOpen = signal(false);
   readonly seriesLoading = signal(false);
@@ -44,16 +52,108 @@ export class EntriesPage {
   occurrenceSelection: number | null = null;
   entryActionNotice = '';
 
+  ngOnInit(): void {
+    if (this.store.ready()) void this.store.loadEntries(true);
+  }
+
   changeMonth(month: string): void {
     this.closeEdit();
+    this.closePurchase();
     this.createOpen.set(false);
     this.entryActionNotice = '';
     this.store.selectedMonth = month;
-    void this.store.loadEntries();
+    void this.store.loadEntries(true);
   }
 
   walletName(id: number): string {
     return this.store.wallets().find(wallet => wallet.id === id)?.name ?? 'Conta não encontrada';
+  }
+
+  monthRows(): (Entry | CardPurchase)[] {
+    return [...this.store.entries(), ...this.store.monthPurchases()]
+      .sort((a, b) => {
+        const dateA = 'purchasedOn' in a ? a.purchasedOn : (a.occurredOn ?? a.expectedOn ?? '');
+        const dateB = 'purchasedOn' in b ? b.purchasedOn : (b.occurredOn ?? b.expectedOn ?? '');
+        return dateB.localeCompare(dateA) || b.id - a.id;
+      });
+  }
+
+  isPurchase(row: Entry | CardPurchase): row is CardPurchase {
+    return 'purchasedOn' in row;
+  }
+
+  purchaseEditable(purchase: CardPurchase): boolean {
+    return purchase.status === 'ATIVA' && purchase.installments.length > 0
+      && purchase.installments.every(installment => installment.status === 'ATIVA'
+        && (installment.statementStatus === 'ABERTA' || installment.statementStatus === 'PROJETADA'));
+  }
+
+  openPurchase(purchase: CardPurchase, trigger?: EventTarget | null): void {
+    if (this.store.busy()) return;
+    if (trigger instanceof HTMLElement) trigger.focus();
+    this.store.error.set('');
+    this.entryActionNotice = '';
+    this.purchaseCategoryId = purchase.categoryId;
+    this.purchaseNecessity = purchase.necessity;
+    this.purchaseDescription = purchase.description;
+    this.purchaseEntityId = purchase.entityId;
+    this.editingPurchase.set(purchase);
+  }
+
+  closePurchase(): void {
+    this.editingPurchase.set(null);
+    this.store.error.set('');
+  }
+
+  readonly purchaseDirty = (): boolean => {
+    const purchase = this.editingPurchase();
+    return !!purchase && (this.purchaseCategoryId !== purchase.categoryId
+      || this.purchaseNecessity !== purchase.necessity
+      || this.purchaseDescription !== purchase.description
+      || this.purchaseEntityId !== purchase.entityId);
+  };
+
+  async savePurchase(): Promise<void> {
+    const purchase = this.editingPurchase();
+    if (!purchase || this.store.busy() || !this.purchaseDirty()) return;
+    const editable = this.purchaseEditable(purchase);
+    if (editable && (this.purchaseCategoryId === null || this.purchaseNecessity === null)) {
+      this.store.error.set('Selecione categoria e necessidade.');
+      return;
+    }
+    if (!editable && this.purchaseEntityId === purchase.entityId) return;
+    const confirmed = await this.confirmation.ask('Confirmar edição da compra',
+      `Salvar alterações em “${purchase.description || 'Sem descrição'}” para a compra inteira?`,
+      'Salvar alterações', false);
+    if (!confirmed || this.editingPurchase()?.id !== purchase.id || this.store.busy()) return;
+    this.store.busy.set(true);
+    this.store.error.set('');
+    let saved = false;
+    try {
+      await firstValueFrom(this.api.csrf());
+      if (editable) {
+        await firstValueFrom(this.api.updateCardPurchase(purchase.id, {
+          categoryId: this.purchaseCategoryId!, necessity: this.purchaseNecessity!,
+          description: this.purchaseDescription, entityId: this.purchaseEntityId
+        }));
+      } else {
+        await firstValueFrom(this.api.updateCardPurchaseEntity(purchase.id, this.purchaseEntityId));
+      }
+      saved = true;
+      this.closePurchase();
+      await this.store.loadEntries(true);
+      this.entryActionNotice = 'Compra atualizada.';
+    } catch (error) {
+      if (saved) {
+        this.entryActionNotice = 'Compra atualizada, mas não foi possível recarregar a lista. Tente novamente.';
+      } else if (error instanceof HttpErrorResponse && error.status === 409) {
+        this.store.error.set('Uma fatura desta compra foi encerrada. Recarregue o mês; apenas a entidade pode ser alterada.');
+      } else {
+        this.store.error.set('Não foi possível atualizar a compra. Confira os dados e tente novamente.');
+      }
+    } finally {
+      this.store.busy.set(false);
+    }
   }
 
   occurrencesLabel(): string {
@@ -84,8 +184,10 @@ export class EntriesPage {
 
   async submit(): Promise<void> {
     this.attempted = true;
+    const card = this.store.entryPaymentMethod === 'card';
     const created = await this.store.createEntry();
     if (!created) return;
+    if (card) await this.store.loadEntries(true);
     this.attempted = false;
     this.createOpen.set(false);
     this.entryActionNotice = this.store.notice();

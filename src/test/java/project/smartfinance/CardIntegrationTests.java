@@ -35,6 +35,70 @@ class CardIntegrationTests {
     JdbcTemplate jdbc;
 
     @Test
+    void listsPurchasesByPurchaseMonthAndEditsMetadataForTheWholePurchase() throws Exception {
+        Cookie csrf = csrf();
+        register(csrf, "card-month-purchases@example.test");
+        register(csrf, "card-month-purchases-other@example.test");
+        Cookie owner = login(csrf, "card-month-purchases@example.test");
+        Cookie other = login(csrf, "card-month-purchases-other@example.test");
+        int original = category(csrf, owner, "Mercado original", "DESPESA");
+        int corrected = category(csrf, owner, "Mercado corrigido", "DESPESA");
+        int cardId = id(mvc.perform(card(csrf, owner, "Cartão mensal", "Banco Teste",
+                28, 5, null, null)).andExpect(status().isCreated()).andReturn());
+        LocalDate date = LocalDate.now(ZoneOffset.UTC).plusMonths(2).withDayOfMonth(3);
+        int purchaseId = id(mvc.perform(purchase(csrf, owner, cardId, original,
+                "Compra antiga", "60.00", date, 2, null, "NECESSARIA"))
+                .andExpect(status().isCreated()).andReturn());
+        String month = YearMonth.from(date).toString();
+        String invoiceMonth = YearMonth.from(dueDate(28, 5, closingAfter(28, date))).toString();
+        mvc.perform(get("/api/card-purchases").param("month", month).cookie(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(purchaseId));
+        mvc.perform(get("/api/card-purchases").param("month", invoiceMonth).cookie(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(month.equals(invoiceMonth) ? 1 : 0));
+        mvc.perform(get("/api/card-purchases").param("month", month).cookie(other))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(put("/api/card-purchases/{id}", purchaseId).cookie(csrf, other)
+                .header("X-XSRF-TOKEN", csrf.getValue()).contentType("application/json")
+                .content("""
+                        {"categoryId":%d,"description":"Alteração alheia","necessity":"FUTIL"}
+                        """.formatted(corrected)))
+                .andExpect(status().isNotFound());
+        mvc.perform(put("/api/card-purchases/{id}", purchaseId).cookie(csrf, owner)
+                .header("X-XSRF-TOKEN", csrf.getValue()).contentType("application/json")
+                .content("""
+                        {"categoryId":%d,"description":"Compra corrigida",
+                         "necessity":"NEUTRA","entityId":null}
+                        """.formatted(corrected)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.categoryId").value(corrected))
+                .andExpect(jsonPath("$.necessity").value("NEUTRA"))
+                .andExpect(jsonPath("$.totalAmount").value(60.00))
+                .andExpect(jsonPath("$.installmentCount").value(2))
+                .andExpect(jsonPath("$.installments[0].categoryName").value("Mercado corrigido"))
+                .andExpect(jsonPath("$.installments[1].description").value("Compra corrigida"));
+        mvc.perform(get("/api/monthly-summary").param("month", invoiceMonth).cookie(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.categoryTotals[0].categoryName").value("Mercado corrigido"))
+                .andExpect(jsonPath("$.necessityTotals[0].necessity").value("NEUTRA"));
+
+        jdbc.update("UPDATE fatura_cartao SET status = 'FECHADA' WHERE id = "
+                + "(SELECT fatura_cartao_id FROM parcela_cartao WHERE compra_cartao_id = ? "
+                + "ORDER BY numero_parcela LIMIT 1)", purchaseId);
+        mvc.perform(put("/api/card-purchases/{id}", purchaseId).cookie(csrf, owner)
+                .header("X-XSRF-TOKEN", csrf.getValue()).contentType("application/json")
+                .content("""
+                        {"categoryId":%d,"description":"Alteração tardia","necessity":"FUTIL"}
+                        """.formatted(original)))
+                .andExpect(status().isConflict());
+        mvc.perform(get("/api/card-purchases").param("month", month).cookie(owner))
+                .andExpect(jsonPath("$[0].description").value("Compra corrigida"));
+    }
+
+    @Test
     void editsCardAndLocksCycleDaysAfterTheFirstPurchase() throws Exception {
         Cookie csrf = csrf();
         register(csrf, "card-edit@example.test");

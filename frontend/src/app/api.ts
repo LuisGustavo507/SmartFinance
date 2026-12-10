@@ -191,6 +191,7 @@ export interface CardInstallment {
   entityName: string | null;
   statementDueDate: string;
   statementReferenceMonth: string;
+  statementStatus: CardStatementStatus;
 }
 
 export interface CardPurchase {
@@ -437,6 +438,16 @@ export class Api {
 
   updateCardPurchaseEntity(purchaseId: number, entityId: number | null): Observable<CardPurchase> {
     return this.http.put<CardPurchase>(`/api/card-purchases/${purchaseId}/entity`, { entityId });
+  }
+
+  cardPurchases(month: string): Observable<CardPurchase[]> {
+    return this.http.get<CardPurchase[]>('/api/card-purchases', { params: { month } });
+  }
+
+  updateCardPurchase(purchaseId: number, data: {
+    categoryId: number; entityId: number | null; description: string; necessity: Necessity
+  }): Observable<CardPurchase> {
+    return this.http.put<CardPurchase>(`/api/card-purchases/${purchaseId}`, data);
   }
 
   counterparties(): Observable<Counterparty[]> {

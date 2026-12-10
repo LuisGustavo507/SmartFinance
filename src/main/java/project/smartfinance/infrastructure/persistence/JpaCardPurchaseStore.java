@@ -120,6 +120,62 @@ class JpaCardPurchaseStore implements CardPurchaseStore {
     }
 
     @Override
+    public List<CardPurchase> listPurchases(int ownerUserId, YearMonth month) {
+        var start = month.atDay(1).atStartOfDay(clock.getZone()).toOffsetDateTime();
+        var end = month.plusMonths(1).atDay(1).atStartOfDay(clock.getZone()).toOffsetDateTime();
+        return entityManager.createQuery("""
+                select c from CompraCartao c
+                where c.ownerUserId = :ownerId and c.compradaEm >= :start
+                    and c.compradaEm < :end
+                order by c.compradaEm desc, c.id desc
+                """, CompraCartao.class)
+                .setParameter("ownerId", ownerUserId)
+                .setParameter("start", start)
+                .setParameter("end", end)
+                .getResultStream()
+                .map(purchase -> toPurchase(purchase,
+                        installmentsOfPurchase(ownerUserId, purchase.getId())))
+                .toList();
+    }
+
+    @Override
+    public boolean detailsEditable(int ownerUserId, int purchaseId) {
+        // Match the reversal lock order (purchase first), then protect against closing.
+        List<Integer> owned = jdbc.query("""
+                SELECT id FROM compra_cartao WHERE owner_user_id = ? AND id = ?
+                FOR UPDATE
+                """, (rs, row) -> rs.getInt(1), ownerUserId, purchaseId);
+        if (owned.isEmpty()) return false;
+        List<String> statuses = jdbc.query("""
+                SELECT f.status FROM fatura_cartao f
+                JOIN parcela_cartao p ON p.fatura_cartao_id = f.id
+                WHERE p.owner_user_id = ? AND p.compra_cartao_id = ?
+                ORDER BY f.id FOR UPDATE OF f
+                """, (rs, row) -> rs.getString(1), ownerUserId, purchaseId);
+        return !statuses.isEmpty() && statuses.stream()
+                .allMatch(status -> status.equals("ABERTA") || status.equals("PROJETADA"));
+    }
+
+    @Override
+    public boolean updateDetails(int ownerUserId, int purchaseId, int categoryId,
+            Integer entityId, String description, String necessity) {
+        CompraCartao purchase = entityManager.createQuery("""
+                select c from CompraCartao c
+                where c.id = :id and c.ownerUserId = :ownerId
+                """, CompraCartao.class)
+                .setParameter("id", purchaseId)
+                .setParameter("ownerId", ownerUserId)
+                .getResultStream().findFirst().orElse(null);
+        if (purchase == null || !"ATIVA".equals(purchase.getStatus())) return false;
+        purchase.setCategoriaId(categoryId);
+        purchase.setEntidadeId(entityId);
+        purchase.setDescricao(description);
+        purchase.setNecessidade(necessity);
+        entityManager.flush();
+        return true;
+    }
+
+    @Override
     public List<CardStatement> listStatements(int ownerUserId, YearMonth month) {
         LocalDate referenceMonth = month.atDay(1);
         List<FaturaCartao> statements = entityManager.createQuery("""
@@ -205,7 +261,7 @@ class JpaCardPurchaseStore implements CardPurchaseStore {
     private List<CardInstallment> installmentsOfPurchase(int ownerUserId, int purchaseId) {
         return entityManager.createQuery("""
                 select p, c.descricao, c.categoriaId, c.entidadeId, cat.nome, e.nome,
-                       f.dataVencimento, f.mesReferencia
+                       f.dataVencimento, f.mesReferencia, f.status
                 from ParcelaCartao p
                 join CompraCartao c
                     on c.id = p.compraCartaoId and c.ownerUserId = p.ownerUserId
@@ -223,14 +279,14 @@ class JpaCardPurchaseStore implements CardPurchaseStore {
                 .getResultStream()
                 .map(row -> toInstallment((ParcelaCartao) row[0], (String) row[1],
                         (Integer) row[2], (Integer) row[3], (String) row[4], (String) row[5],
-                        (LocalDate) row[6], (LocalDate) row[7]))
+                        (LocalDate) row[6], (LocalDate) row[7], (String) row[8]))
                 .toList();
     }
 
     private List<CardInstallment> installmentsOfStatement(int ownerUserId, int statementId) {
         return entityManager.createQuery("""
                 select p, c.descricao, c.categoriaId, c.entidadeId, cat.nome, e.nome,
-                       f.dataVencimento, f.mesReferencia
+                       f.dataVencimento, f.mesReferencia, f.status
                 from ParcelaCartao p
                 join CompraCartao c
                     on c.id = p.compraCartaoId and c.ownerUserId = p.ownerUserId
@@ -248,18 +304,19 @@ class JpaCardPurchaseStore implements CardPurchaseStore {
                 .getResultStream()
                 .map(row -> toInstallment((ParcelaCartao) row[0], (String) row[1],
                         (Integer) row[2], (Integer) row[3], (String) row[4], (String) row[5],
-                        (LocalDate) row[6], (LocalDate) row[7]))
+                        (LocalDate) row[6], (LocalDate) row[7], (String) row[8]))
                 .toList();
     }
 
     private CardInstallment toInstallment(ParcelaCartao entity, String description,
             Integer categoryId, Integer entityId, String categoryName, String entityName,
-            LocalDate statementDueDate, LocalDate statementReferenceMonth) {
+            LocalDate statementDueDate, LocalDate statementReferenceMonth, String statementStatus) {
         return new CardInstallment(entity.getId(), entity.getCompraCartaoId(),
                 entity.getFaturaCartaoId(), entity.getNumeroParcela(), entity.getValor(),
                 entity.getStatus(), description, categoryId == null ? 0 : categoryId,
                 categoryName, entityId, entityName, statementDueDate,
-                statementReferenceMonth == null ? null : YearMonth.from(statementReferenceMonth).toString());
+                statementReferenceMonth == null ? null : YearMonth.from(statementReferenceMonth).toString(),
+                statementStatus);
     }
 
     private CardPurchase toPurchase(CompraCartao entity, List<CardInstallment> installments) {

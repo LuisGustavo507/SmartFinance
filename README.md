@@ -67,6 +67,8 @@ mais amplo; este README descreve o que o código faz e como executá-lo.
 | `PUT /api/cards/{id}` | Atualiza nome, instituição, limite e conta padrão; dias do ciclo só mudam sem compra/fatura → `409` |
 | `PATCH /api/cards/{id}/status` | `{ "active": false }` ou `{ "active": true }` → desativa/reativa cartão próprio |
 | `POST /api/card-purchases` | `{ "cardId", "categoryId", "description", "amount", "purchasedOn", "installments", "entityId"?, "necessity", "newEntityName"? }` → `201` com a compra e as parcelas |
+| `GET /api/card-purchases?month=YYYY-MM` | Compras próprias feitas no mês da compra, com todas as parcelas e o status de suas faturas |
+| `PUT /api/card-purchases/{id}` | Corrige categoria, necessidade, descrição e entidade da compra inteira; somente se todas as parcelas estão em faturas abertas/projetadas; caso contrário `409` |
 | `POST /api/card-purchases/{id}/reversal` | Estorno integral da compra própria → `200` com parcelas atualizadas; alheia/inexistente → `404`; repetição não duplica crédito |
 | `PUT /api/card-purchases/{id}/entity` | `{ "entityId": 5 }` ou `{ "entityId": null }` → corrige **somente** a entidade da compra (vale para todas as parcelas), inclusive com fatura fechada |
 | `GET /api/card-credits?month=YYYY-MM` | Créditos gerados no mês UTC, com valor original e saldo ainda disponível, somente do usuário |
@@ -301,6 +303,16 @@ o valor da parcela pelo número de parcelas a registrar antes de enviar à API;
 o backend continua recebendo o valor total. Para cadastrar só parcelas
 restantes, a data determina o ciclo da primeira parcela registrada, sem
 recriar parcelas passadas, e a numeração local começa em 1/N.
+
+Em Lançamentos, cada compra aparece uma vez no mês da **data da compra**,
+independentemente do mês de vencimento das parcelas. É possível corrigir
+categoria de despesa, necessidade e descrição da compra inteira somente
+enquanto todas as suas parcelas estiverem em faturas abertas/projetadas;
+a entidade pode ser corrigida também após o fechamento. Valor, data, cartão
+e quantidade de parcelas não são editáveis: um registro incorreto nesses
+dados deve ser estornado pela tela Faturas. A listagem por data da compra
+não representa os totais do resumo mensal, que atribui as parcelas aos
+meses das faturas.
 
 A fatura que recebe a compra é a que **fecha no primeiro dia de fechamento
 posterior à data da compra**; o vencimento é o dia de vencimento do

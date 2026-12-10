@@ -4,6 +4,8 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.YearMonth;
+import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import project.smartfinance.application.category.CategoryStore;
@@ -118,6 +120,41 @@ public class CardPurchases {
         }
         if (!store.updateEntityLink(ownerUserId, purchaseId, entityId)) {
             throw new CardReferenceNotFoundException();
+        }
+        return store.findPurchase(ownerUserId, purchaseId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<CardPurchase> list(int ownerUserId, YearMonth month) {
+        return store.listPurchases(ownerUserId, month);
+    }
+
+    @Transactional
+    public CardPurchase updateDetails(int ownerUserId, int purchaseId, int categoryId,
+            Integer entityId, String description, Necessity necessity) {
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        transitions.regularize(LocalDate.now(clock), now);
+        boolean editable = store.detailsEditable(ownerUserId, purchaseId);
+        CardPurchase current = store.findPurchase(ownerUserId, purchaseId);
+        if (current == null) throw new CardReferenceNotFoundException();
+        if (!"ATIVA".equals(current.status()) || !editable) {
+            throw new CardStatementClosedException();
+        }
+        Category category = categories.findForOwner(categoryId, ownerUserId)
+                .orElseThrow(CardReferenceNotFoundException::new);
+        if (category.kind() != Category.Kind.DESPESA
+                || (!category.active() && categoryId != current.categoryId())) {
+            throw new IllegalArgumentException("Selecione uma categoria de despesa ativa.");
+        }
+        if (entityId != null && entityId.intValue() != (current.entityId() == null ? -1
+                : current.entityId())) {
+            var entity = counterparties.findForOwner(entityId, ownerUserId)
+                    .orElseThrow(CardReferenceNotFoundException::new);
+            if (!entity.active()) throw new IllegalArgumentException("A entidade está desativada.");
+        }
+        if (!store.updateDetails(ownerUserId, purchaseId, categoryId, entityId,
+                description == null ? "" : description.strip(), necessity.name())) {
+            throw new CardStatementClosedException();
         }
         return store.findPurchase(ownerUserId, purchaseId);
     }

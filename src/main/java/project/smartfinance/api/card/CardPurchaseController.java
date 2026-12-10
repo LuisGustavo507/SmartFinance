@@ -2,6 +2,8 @@ package project.smartfinance.api.card;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.List;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
@@ -16,11 +18,14 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.format.annotation.DateTimeFormat;
 import project.smartfinance.application.card.CardInactiveException;
 import project.smartfinance.application.card.CardPurchases;
 import project.smartfinance.application.card.CardReferenceNotFoundException;
@@ -56,6 +61,20 @@ class CardPurchaseController {
         return purchases.updateEntityLink(ownerId, id, request.entityId());
     }
 
+    @GetMapping
+    List<CardPurchase> list(@RequestParam @DateTimeFormat(pattern = "yyyy-MM") YearMonth month,
+            Authentication authentication) {
+        return purchases.list(((RegisteredUser) authentication.getPrincipal()).id(), month);
+    }
+
+    @PutMapping("/{id}")
+    CardPurchase update(@PathVariable int id, @Valid @RequestBody UpdatePurchaseRequest request,
+            Authentication authentication) {
+        return purchases.updateDetails(((RegisteredUser) authentication.getPrincipal()).id(),
+                id, request.categoryId(), request.entityId(), request.description(),
+                request.necessity());
+    }
+
     @ExceptionHandler(CardReferenceNotFoundException.class)
     ResponseEntity<Void> missingReference() {
         return ResponseEntity.notFound().build();
@@ -77,6 +96,11 @@ class CardPurchaseController {
     }
 
     record EntityLinkRequest(@Positive Integer entityId) {
+    }
+
+    record UpdatePurchaseRequest(@NotNull @Positive Integer categoryId,
+            @Positive Integer entityId, @Size(max = 255) String description,
+            @NotNull Necessity necessity) {
     }
 
     record CreateCardPurchaseRequest(

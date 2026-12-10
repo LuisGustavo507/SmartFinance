@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture } from '@angular/core/testing';
 import { EntriesPage } from './pages/entries-page';
 import { FinanceStore } from './finance-store';
@@ -28,6 +28,19 @@ const wallet = {
   type: 'CARTEIRA_DINHEIRO' as const, institutionName: null
 };
 
+const cardPurchase = {
+  id: 32, ownerUserId: 1, cardId: 7, categoryId: 4, entityId: null,
+  description: 'Compra no cartão', totalAmount: 90, purchasedOn: '2026-12-04',
+  installmentCount: 2, necessity: 'NEUTRA' as const, status: 'ATIVA' as const,
+  installments: [1, 2].map(number => ({
+    id: number, purchaseId: 32, statementId: number, number, amount: 45,
+    status: 'ATIVA' as const, statementStatus: 'PROJETADA' as const,
+    description: 'Compra no cartão', categoryId: 4, categoryName: 'Mercado',
+    entityId: null, entityName: null, statementDueDate: '2027-01-05',
+    statementReferenceMonth: '2027-01'
+  }))
+};
+
 async function openCreate(fixture: ComponentFixture<EntriesPage>): Promise<HTMLElement> {
   fixture.detectChanges();
   (fixture.nativeElement.querySelector('#entry-create-trigger button') as HTMLButtonElement).click();
@@ -52,6 +65,90 @@ describe('EntriesPage', () => {
       imports: [EntriesPage],
       providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
     }).compileComponents();
+  });
+
+  it('lists purchases in the purchase month and edits metadata without financial fields', async () => {
+    const fixture = TestBed.createComponent(EntriesPage);
+    const store = TestBed.inject(FinanceStore);
+    store.entries.set([plainEntry]);
+    store.monthPurchases.set([cardPurchase]);
+    store.cards.set([{ id: 7, ownerUserId: 1, name: 'Cartão Gold', institutionName: null,
+      closingDay: 28, dueDay: 5, creditLimit: null, defaultPaymentWalletId: null, active: true }]);
+    store.categories.set([{ id: 4, ownerUserId: 1, name: 'Mercado', kind: 'DESPESA', active: true }]);
+    fixture.detectChanges();
+
+    const page = fixture.nativeElement as HTMLElement;
+    expect(page.querySelectorAll('#entry-list .entry-row-trigger').length).toBe(2);
+    expect(page.querySelector('#entry-list')?.textContent).toContain('Cartão: Cartão Gold');
+    (page.querySelector('[aria-label^="Detalhes da compra no cartão"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const dialog = document.querySelector('.p-dialog') as HTMLElement;
+    expect(dialog.querySelector('#purchase-edit-category')).not.toBeNull();
+    expect(dialog.querySelector('#purchase-edit-necessity')).not.toBeNull();
+    expect(dialog.querySelector('#purchase-edit-description')).not.toBeNull();
+    expect(dialog.querySelector('#purchase-edit-entity')).not.toBeNull();
+    expect(dialog.querySelector('#edit-amount')).toBeNull();
+    expect(dialog.textContent).toContain('estorne a compra em Faturas');
+  });
+
+  it('only offers entity correction when a purchase has a closed installment', async () => {
+    const fixture = TestBed.createComponent(EntriesPage);
+    const store = TestBed.inject(FinanceStore);
+    store.monthPurchases.set([{
+      ...cardPurchase, installments: [
+        { ...cardPurchase.installments[0], statementStatus: 'FECHADA' as const },
+        cardPurchase.installments[1]
+      ]
+    }]);
+    fixture.detectChanges();
+    (fixture.nativeElement as HTMLElement)
+      .querySelector<HTMLButtonElement>('[aria-label^="Detalhes da compra no cartão"]')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const dialog = document.querySelector('.p-dialog') as HTMLElement;
+    expect((dialog.querySelector('#purchase-edit-category') as HTMLSelectElement).disabled).toBe(true);
+    expect((dialog.querySelector('#purchase-edit-entity') as HTMLSelectElement).disabled).toBe(false);
+    expect(dialog.textContent).toContain('Somente a entidade pode ser corrigida');
+  });
+
+  it('saves the entire purchase metadata and refreshes the selected month', async () => {
+    const fixture = TestBed.createComponent(EntriesPage);
+    const store = TestBed.inject(FinanceStore);
+    const http = TestBed.inject(HttpTestingController);
+    store.monthPurchases.set([cardPurchase]);
+    store.categories.set([{ id: 4, ownerUserId: 1, name: 'Mercado', kind: 'DESPESA', active: true }]);
+    vi.spyOn(TestBed.inject(ActionConfirmation), 'ask').mockResolvedValue(true);
+    const reload = vi.spyOn(store, 'loadEntries').mockResolvedValue();
+    fixture.detectChanges();
+    (fixture.nativeElement as HTMLElement)
+      .querySelector<HTMLButtonElement>('[aria-label^="Detalhes da compra no cartão"]')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const dialog = document.querySelector('.p-dialog') as HTMLElement;
+    const description = dialog.querySelector('#purchase-edit-description') as HTMLInputElement;
+    description.value = 'Compra corrigida';
+    description.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    const saving = fixture.componentInstance.savePurchase();
+    await Promise.resolve();
+    http.expectOne('/api/auth/csrf').flush(null);
+    await Promise.resolve();
+    const request = http.expectOne(`/api/card-purchases/${cardPurchase.id}`);
+    expect(request.request.body).toEqual({
+      categoryId: 4, necessity: 'NEUTRA', description: 'Compra corrigida', entityId: null
+    });
+    request.flush({ ...cardPurchase, description: 'Compra corrigida' });
+    await saving;
+    fixture.detectChanges();
+    expect(reload).toHaveBeenCalledWith(true);
+    expect(fixture.componentInstance.editingPurchase()).toBeNull();
+    expect((fixture.nativeElement as HTMLElement).querySelector('#entry-list .notice')?.textContent)
+      .toContain('Compra atualizada');
+    http.verify();
   });
 
   it('places the compact month picker and the create action beside the list heading', () => {
