@@ -35,6 +35,38 @@ class CardIntegrationTests {
     JdbcTemplate jdbc;
 
     @Test
+    void listsOnlyRecentActivePurchasesForTheOwner() throws Exception {
+        Cookie csrf = csrf();
+        register(csrf, "card-recent-owner@example.test");
+        register(csrf, "card-recent-other@example.test");
+        Cookie owner = login(csrf, "card-recent-owner@example.test");
+        Cookie other = login(csrf, "card-recent-other@example.test");
+        int category = category(csrf, owner, "Mercado recente", "DESPESA");
+        int cardId = id(mvc.perform(card(csrf, owner, "Cartão recente", "Banco Teste",
+                28, 5, null, null)).andExpect(status().isCreated()).andReturn());
+        LocalDate today = java.time.LocalDate.now(java.time.ZoneId.of("America/Sao_Paulo"));
+        int current = id(mvc.perform(purchase(csrf, owner, cardId, category,
+                "Compra realizada", "20.00", today, 1, null, "NEUTRA"))
+                .andExpect(status().isCreated()).andReturn());
+        mvc.perform(purchase(csrf, owner, cardId, category,
+                "Compra futura", "30.00", today.plusMonths(2), 1, null, "NEUTRA"))
+                .andExpect(status().isCreated());
+        mvc.perform(get("/api/card-purchases/recent").cookie(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(current));
+        mvc.perform(get("/api/card-purchases/recent").cookie(other))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(post("/api/card-purchases/{id}/reversal", current).cookie(csrf, owner)
+                .header("X-XSRF-TOKEN", csrf.getValue()))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/card-purchases/recent").cookie(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
     void listsPurchasesByPurchaseMonthAndEditsMetadataForTheWholePurchase() throws Exception {
         Cookie csrf = csrf();
         register(csrf, "card-month-purchases@example.test");

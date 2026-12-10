@@ -32,14 +32,25 @@
 } @else {
   <div class="two-columns">
     <p-card header="Últimos lançamentos">
-      @if (store.recentEntries().length === 0) {
-        <p class="empty">Nenhum lançamento efetivado ainda.</p>
+      @if (recentMovements().length === 0) {
+        <p class="empty">Nenhum lançamento ou compra no cartão ainda.</p>
         <p-button routerLink="/lancamentos" label="Registrar o primeiro" icon="pi pi-plus"
                   severity="secondary" [text]="true" />
       } @else {
         <ul class="simple-list recent-list">
-          @for (entry of store.recentEntries(); track entry.id) {
+          @for (entry of recentMovements(); track (isCardPurchase(entry) ? 'card-' : 'wallet-') + entry.id) {
             <li>
+              @if (isCardPurchase(entry)) {
+              <span class="list-date">{{ shortDate(entry.purchasedOn) }}</span>
+              <span class="list-main">
+                <span class="recent-description">{{ entry.description || 'Sem descrição' }}</span>
+                <small class="recent-detail">
+                  Cartão: {{ store.cardLabel(entry.cardId) }} ·
+                  {{ entry.installments[0]?.entityName || 'Sem entidade' }}
+                </small>
+              </span>
+              <span class="list-amount">− {{ money(entry.totalAmount) }}</span>
+              } @else {
               <span class="list-date">{{ shortDate(entry.occurredOn ?? entry.expectedOn) }}</span>
               <span class="list-main">
                 <span class="recent-description">{{ entry.description || 'Sem descrição' }}</span>
@@ -50,6 +61,7 @@
               <span class="list-amount" [class.income]="entry.kind === 'RECEITA'">
                 {{ entry.kind === 'RECEITA' ? '+' : '−' }} {{ money(entry.amount) }}
               </span>
+              }
             </li>
           }
         </ul>
@@ -73,10 +85,6 @@
           </li>
         </ul>
       }
-      <small class="muted summary-note">
-        Mesmo critério da Relação Anual: considera receitas previstas e contas a pagar
-        no mês do pagamento.
-      </small>
     </p-card>
   </div>
 }

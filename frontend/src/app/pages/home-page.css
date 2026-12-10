@@ -26,4 +26,3 @@
 .summary-list .income { color: var(--sf-ok); }
 .summary-list .expense { color: var(--sf-danger); }
 .summary-list .negative { color: var(--sf-danger); }
-.summary-note { display: block; margin-top: 1rem; }

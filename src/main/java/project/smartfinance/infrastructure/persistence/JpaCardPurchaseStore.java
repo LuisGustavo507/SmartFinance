@@ -139,6 +139,24 @@ class JpaCardPurchaseStore implements CardPurchaseStore {
     }
 
     @Override
+    public List<CardPurchase> listRecentPurchases(int ownerUserId, LocalDate through, int limit) {
+        var end = through.plusDays(1).atStartOfDay(clock.getZone()).toOffsetDateTime();
+        return entityManager.createQuery("""
+                select c from CompraCartao c
+                where c.ownerUserId = :ownerId and c.compradaEm < :end
+                    and c.status = 'ATIVA'
+                order by c.compradaEm desc, c.id desc
+                """, CompraCartao.class)
+                .setParameter("ownerId", ownerUserId)
+                .setParameter("end", end)
+                .setMaxResults(limit)
+                .getResultStream()
+                .map(purchase -> toPurchase(purchase,
+                        installmentsOfPurchase(ownerUserId, purchase.getId())))
+                .toList();
+    }
+
+    @Override
     public boolean detailsEditable(int ownerUserId, int purchaseId) {
         // Match the reversal lock order (purchase first), then protect against closing.
         List<Integer> owned = jdbc.query("""

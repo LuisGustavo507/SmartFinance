@@ -67,6 +67,11 @@ class CardPurchaseController {
         return purchases.list(((RegisteredUser) authentication.getPrincipal()).id(), month);
     }
 
+    @GetMapping("/recent")
+    List<CardPurchase> recent(Authentication authentication) {
+        return purchases.recent(((RegisteredUser) authentication.getPrincipal()).id());
+    }
+
     @PutMapping("/{id}")
     CardPurchase update(@PathVariable int id, @Valid @RequestBody UpdatePurchaseRequest request,
             Authentication authentication) {

@@ -17,6 +17,7 @@ export class FinanceStore {
   readonly entries = signal<Entry[]>([]);
   readonly monthPurchases = signal<CardPurchase[]>([]);
   readonly recentEntries = signal<Entry[]>([]);
+  readonly recentCardPurchases = signal<CardPurchase[]>([]);
   readonly homeOverview = signal<AnnualOverview | null>(null);
   readonly homeLoading = signal(false);
   readonly homeLoadFailed = signal(false);
@@ -912,12 +913,14 @@ export class FinanceStore {
     try {
       const month = this.homeMonth;
       const year = Number(month.slice(0, 4));
-      const [recent, overview] = await Promise.all([
+      const [recent, purchases, overview] = await Promise.all([
         firstValueFrom(this.api.recentEntries()),
+        firstValueFrom(this.api.recentCardPurchases()),
         firstValueFrom(this.api.annualOverview(year))
       ]);
       if (requestId === this.homeRequest) {
         this.recentEntries.set(recent);
+        this.recentCardPurchases.set(purchases);
         this.homeOverview.set(overview);
       }
     } catch (error) {
@@ -1271,6 +1274,7 @@ export class FinanceStore {
       this.counterparties.set([]);
       this.entries.set([]);
       this.recentEntries.set([]);
+      this.recentCardPurchases.set([]);
       this.homeOverview.set(null);
       this.selectedSeries.set([]);
       this.selectedSeriesId.set(null);

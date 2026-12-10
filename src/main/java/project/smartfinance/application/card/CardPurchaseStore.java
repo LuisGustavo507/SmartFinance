@@ -26,6 +26,8 @@ public interface CardPurchaseStore {
 
     List<CardPurchase> listPurchases(int ownerUserId, YearMonth month);
 
+    List<CardPurchase> listRecentPurchases(int ownerUserId, LocalDate through, int limit);
+
     boolean updateDetails(int ownerUserId, int purchaseId, int categoryId,
             Integer entityId, String description, String necessity);
 

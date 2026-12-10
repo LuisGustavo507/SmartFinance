@@ -129,6 +129,11 @@ public class CardPurchases {
         return store.listPurchases(ownerUserId, month);
     }
 
+    @Transactional(readOnly = true)
+    public List<CardPurchase> recent(int ownerUserId) {
+        return store.listRecentPurchases(ownerUserId, LocalDate.now(clock), 10);
+    }
+
     @Transactional
     public CardPurchase updateDetails(int ownerUserId, int purchaseId, int categoryId,
             Integer entityId, String description, Necessity necessity) {

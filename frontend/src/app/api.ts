@@ -444,6 +444,10 @@ export class Api {
     return this.http.get<CardPurchase[]>('/api/card-purchases', { params: { month } });
   }
 
+  recentCardPurchases(): Observable<CardPurchase[]> {
+    return this.http.get<CardPurchase[]>('/api/card-purchases/recent');
+  }
+
   updateCardPurchase(purchaseId: number, data: {
     categoryId: number; entityId: number | null; description: string; necessity: Necessity
   }): Observable<CardPurchase> {

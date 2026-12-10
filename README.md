@@ -68,6 +68,7 @@ mais amplo; este README descreve o que o código faz e como executá-lo.
 | `PATCH /api/cards/{id}/status` | `{ "active": false }` ou `{ "active": true }` → desativa/reativa cartão próprio |
 | `POST /api/card-purchases` | `{ "cardId", "categoryId", "description", "amount", "purchasedOn", "installments", "entityId"?, "necessity", "newEntityName"? }` → `201` com a compra e as parcelas |
 | `GET /api/card-purchases?month=YYYY-MM` | Compras próprias feitas no mês da compra, com todas as parcelas e o status de suas faturas |
+| `GET /api/card-purchases/recent` | Até 10 compras ativas do usuário, realizadas até hoje no fuso de negócio, ordenadas pela data da compra |
 | `PUT /api/card-purchases/{id}` | Corrige categoria, necessidade, descrição e entidade da compra inteira; somente se todas as parcelas estão em faturas abertas/projetadas; caso contrário `409` |
 | `POST /api/card-purchases/{id}/reversal` | Estorno integral da compra própria → `200` com parcelas atualizadas; alheia/inexistente → `404`; repetição não duplica crédito |
 | `PUT /api/card-purchases/{id}/entity` | `{ "entityId": 5 }` ou `{ "entityId": null }` → corrige **somente** a entidade da compra (vale para todas as parcelas), inclusive com fatura fechada |
@@ -615,7 +616,7 @@ O app é mobile-first e usa rotas com carregamento sob demanda:
 | Rota | Conteúdo |
 |---|---|
 | `/login` | Cadastro e login; usuário autenticado é redirecionado para a home |
-| `/` | Home com os 10 lançamentos efetivados mais recentes e o resumo do mês selecionado (receitas, despesas e resultado) no mesmo critério da Relação Anual |
+| `/` | Home com os 10 registros recentes (lançamentos efetivados de carteira e compras ativas no cartão) e o resumo do mês selecionado (receitas, despesas e resultado) |
 | `/carteiras` | Cadastro, renomeação e saldo estimado de cada carteira |
 | `/lancamentos` | Lista do mês em largura total, registro em modal, previsões, séries finitas e edição direta em modal |
 | `/cartoes` | Cadastro, edição e ativação de cartões |
@@ -637,9 +638,11 @@ cria séries mensais finitas e consulta suas ocorrências, cadastra cartões de
 crédito, registra compras no cartão à vista ou parceladas em Lançamentos, acompanha
 as faturas por cartão e mês em Faturas e paga as faturas fechadas,
 cria/lista transferências por
-mês UTC. A home mostra os 10 lançamentos efetivados mais recentes, ordenados
-pela data de ocorrência exibida, com descrição, conta financeira, entidade e
-valor, além do resumo do mês selecionado: receitas, despesas e resultado. Esse
+mês UTC. A home combina até 10 lançamentos efetivados de carteira e até 10
+compras ativas de cartão feitas até hoje no fuso de negócio, mostrando os
+10 registros mais recentes pela data exibida. Compras mostram o valor total
+e o cartão, sem oferecer edição na home. O resumo do mês selecionado mostra
+receitas, despesas e resultado. Esse
 resumo reutiliza a Relação Anual, portanto inclui receitas previstas, despesas
 de cartão e contas a pagar quitadas no mês do pagamento. O mês da home é
 independente do mês de `/lancamentos`: mudar um não altera o outro. Em

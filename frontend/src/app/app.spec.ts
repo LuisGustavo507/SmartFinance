@@ -64,6 +64,7 @@ describe('App shell', () => {
     await navigation;
     await new Promise(resolve => setTimeout(resolve, 0));
     http.expectOne('/api/entries/recent').flush([]);
+    http.expectOne('/api/card-purchases/recent').flush([]);
     const annual = http.expectOne(request => request.url === '/api/annual-overview');
     annual.flush({
       year: Number(annual.request.params.get('year')), categories: [],
