@@ -87,6 +87,18 @@ describe('App shell', () => {
     expect(compiled.textContent).toContain('Últimos lançamentos');
     expect(compiled.textContent).toContain('Mês do resumo');
     expect(compiled.textContent).toMatch(/R\$\s0,00/);
+
+    const shortcutNavigation = router.navigateByUrl('/lancamentos?novo=carteira');
+    await shortcutNavigation;
+    fixture.detectChanges();
+    http.expectOne(request => request.url === '/api/entries').flush([]);
+    http.expectOne(request => request.url === '/api/card-purchases').flush([]);
+    http.expectOne(request => request.url === '/api/monthly-summary')
+      .flush(summary('2026-11-01'));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    fixture.detectChanges();
+    expect(router.url).toBe('/lancamentos');
+    expect(document.querySelector('.p-dialog #entry-wallet')).not.toBeNull();
     http.verify();
   });
 });

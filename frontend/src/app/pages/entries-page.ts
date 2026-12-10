@@ -2,7 +2,7 @@ import { Component, inject, OnInit, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
 import { CardModule } from 'primeng/card';
 import { InputNumberModule } from 'primeng/inputnumber';
@@ -29,6 +29,8 @@ export class EntriesPage implements OnInit {
   readonly store = inject(FinanceStore);
   private readonly confirmation = inject(ActionConfirmation);
   private readonly api = inject(Api);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   readonly money = money;
   readonly monthLabel = monthLabel;
   readonly shortDate = shortDate;
@@ -54,6 +56,16 @@ export class EntriesPage implements OnInit {
 
   ngOnInit(): void {
     if (this.store.ready()) void this.store.loadEntries(true);
+    const newEntry = this.route.snapshot.queryParamMap.get('novo');
+    if (newEntry === 'carteira' || newEntry === 'cartao') {
+      this.store.entryPaymentMethod = newEntry === 'cartao' ? 'card' : 'wallet';
+      if (newEntry === 'cartao') this.paymentChanged();
+      this.openCreate();
+      void this.router.navigate([], {
+        relativeTo: this.route, queryParams: { novo: null },
+        queryParamsHandling: 'merge', replaceUrl: true
+      });
+    }
   }
 
   changeMonth(month: string): void {

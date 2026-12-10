@@ -1,7 +1,8 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router, RouterLink } from '@angular/router';
+import { By } from '@angular/platform-browser';
 import { AnnualOverview, CardPurchase, Entry, Wallet } from './api';
 import { FinanceStore } from './finance-store';
 import { HomePage } from './pages/home-page';
@@ -70,6 +71,10 @@ describe('HomePage', () => {
     fixture.detectChanges();
 
     const page = fixture.nativeElement as HTMLElement;
+    const newEntryLink = fixture.debugElement.query(By.css('p-button[label="Novo lançamento"]'))
+      .injector.get(RouterLink);
+    expect(TestBed.inject(Router).serializeUrl(newEntryLink.urlTree!))
+      .toBe('/lancamentos?novo=carteira');
     expect(page.textContent).toContain('Resumo de novembro de 2026');
     expect(page.querySelector('.summary-list')?.textContent).toMatch(/R\$\s3\.000,00/);
     expect(page.querySelector('.summary-list')?.textContent).toMatch(/R\$\s50,00/);
@@ -170,6 +175,10 @@ describe('HomePage', () => {
     await new Promise(resolve => setTimeout(resolve, 0));
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Nenhum lançamento ou compra no cartão');
+    const emptyLink = fixture.debugElement.query(By.css('p-button[label="Registrar o primeiro"]'))
+      .injector.get(RouterLink);
+    expect(TestBed.inject(Router).serializeUrl(emptyLink.urlTree!))
+      .toBe('/lancamentos?novo=carteira');
     http.verify();
   });
 });

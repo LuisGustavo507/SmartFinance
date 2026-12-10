@@ -5,7 +5,7 @@ import { ComponentFixture } from '@angular/core/testing';
 import { EntriesPage } from './pages/entries-page';
 import { FinanceStore } from './finance-store';
 import { vi } from 'vitest';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, provideRouter, Router } from '@angular/router';
 import { ActionConfirmation } from './action-confirmation';
 
 const entry = {
@@ -65,6 +65,42 @@ describe('EntriesPage', () => {
       imports: [EntriesPage],
       providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
     }).compileComponents();
+  });
+
+  it.each([
+    ['carteira', 'wallet'],
+    ['cartao', 'card']
+  ] as const)('opens the create dialog from the %s shortcut and consumes the URL command',
+    async (shortcut, paymentMethod) => {
+      const route = TestBed.inject(ActivatedRoute);
+      const router = TestBed.inject(Router);
+      vi.spyOn(route.snapshot.queryParamMap, 'get').mockReturnValue(shortcut);
+      const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+      const fixture = TestBed.createComponent(EntriesPage);
+      const store = TestBed.inject(FinanceStore);
+      store.entryPaymentMethod = paymentMethod === 'card' ? 'wallet' : 'card';
+      store.error.set('Erro antigo');
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(fixture.componentInstance.createOpen()).toBe(true);
+      expect(store.entryPaymentMethod).toBe(paymentMethod);
+      expect(store.error()).toBe('');
+      const dialog = document.querySelector('.p-dialog') as HTMLElement;
+      expect(dialog.querySelector('#entry-payment-method')).not.toBeNull();
+      expect(dialog.querySelector(paymentMethod === 'card' ? '#purchase-card' : '#entry-wallet'))
+        .not.toBeNull();
+      expect(navigate).toHaveBeenCalledWith([], {
+        relativeTo: route, queryParams: { novo: null },
+        queryParamsHandling: 'merge', replaceUrl: true
+      });
+    });
+
+  it('does not open the create dialog on a regular visit to the entries list', () => {
+    const fixture = TestBed.createComponent(EntriesPage);
+    fixture.detectChanges();
+    expect(fixture.componentInstance.createOpen()).toBe(false);
   });
 
   it('lists purchases in the purchase month and edits metadata without financial fields', async () => {

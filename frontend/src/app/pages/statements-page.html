@@ -4,7 +4,8 @@
     <h1>Faturas</h1>
     <p class="page-subtitle">Consulte os gastos de um cartão em cada mês de referência.</p>
   </div>
-  <p-button routerLink="/lancamentos" label="Registrar compra" icon="pi pi-plus" />
+  <p-button routerLink="/lancamentos" [queryParams]="{ novo: 'cartao' }"
+            label="Registrar compra" icon="pi pi-plus" />
 </header>
 
 <div class="filters statement-filters">
@@ -170,7 +171,7 @@
   <p-card>
     <p class="empty">Nenhuma fatura para {{ store.cardLabel(store.statementCardId) }}
       em {{ monthLabel(store.statementMonth) }}.</p>
-    <a routerLink="/lancamentos">Registrar uma compra</a>
+    <a routerLink="/lancamentos" [queryParams]="{ novo: 'cartao' }">Registrar uma compra</a>
   </p-card>
 }
 

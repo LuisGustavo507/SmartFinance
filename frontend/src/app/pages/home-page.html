@@ -5,7 +5,8 @@
     <p class="page-subtitle">Seus últimos lançamentos e o resumo de {{ monthLabel(store.homeMonth) }}.</p>
   </div>
   <div class="page-actions">
-    <p-button routerLink="/lancamentos" label="Novo lançamento" icon="pi pi-plus" />
+    <p-button routerLink="/lancamentos" [queryParams]="{ novo: 'carteira' }"
+              label="Novo lançamento" icon="pi pi-plus" />
     <p-button routerLink="/contas-a-pagar" label="Contas a pagar" icon="pi pi-calendar"
               severity="secondary" [outlined]="true" />
     <p-button routerLink="/transferencias" label="Transferir" icon="pi pi-arrows-h"
@@ -34,7 +35,8 @@
     <p-card header="Últimos lançamentos">
       @if (recentMovements().length === 0) {
         <p class="empty">Nenhum lançamento ou compra no cartão ainda.</p>
-        <p-button routerLink="/lancamentos" label="Registrar o primeiro" icon="pi pi-plus"
+        <p-button routerLink="/lancamentos" [queryParams]="{ novo: 'carteira' }"
+                  label="Registrar o primeiro" icon="pi pi-plus"
                   severity="secondary" [text]="true" />
       } @else {
         <ul class="simple-list recent-list scroll-area" tabindex="0"

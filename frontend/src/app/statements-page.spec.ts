@@ -1,7 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router, RouterLink } from '@angular/router';
+import { By } from '@angular/platform-browser';
 import { vi } from 'vitest';
 import { CardStatement } from './api';
 import { FinanceStore } from './finance-store';
@@ -59,6 +60,10 @@ describe('StatementsPage', () => {
     const page = fixture.nativeElement as HTMLElement;
 
     expect(page.querySelector('h1')?.textContent).toContain('Faturas');
+    const purchaseLink = fixture.debugElement.query(By.css('p-button[label="Registrar compra"]'))
+      .injector.get(RouterLink);
+    expect(TestBed.inject(Router).serializeUrl(purchaseLink.urlTree!))
+      .toBe('/lancamentos?novo=cartao');
     expect(page.textContent).toContain('Fatura de Cartão Gold');
     expect(page.textContent).toContain('Compra Gold');
     expect(page.textContent).toContain('Gastos previstos');
