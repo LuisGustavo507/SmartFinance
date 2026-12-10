@@ -67,6 +67,14 @@ describe('EntriesPage', () => {
     }).compileComponents();
   });
 
+  it('shows the title without the introductory text', () => {
+    const fixture = TestBed.createComponent(EntriesPage);
+    fixture.detectChanges();
+    const header = (fixture.nativeElement as HTMLElement).querySelector('.page-header');
+    expect(header?.querySelector('h1')?.textContent).toBe('Lançamentos');
+    expect(header?.querySelector('.page-subtitle')).toBeNull();
+  });
+
   it.each([
     ['carteira', 'wallet'],
     ['cartao', 'card']
