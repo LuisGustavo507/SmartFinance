@@ -65,7 +65,8 @@
   } @else if (monthRows().length === 0) {
     <p class="empty">Não há lançamentos neste mês.</p>
   } @else {
-    <ul class="simple-list">
+    <ul class="simple-list entry-month-list scroll-area" tabindex="0"
+        aria-label="Lançamentos do mês">
       @for (entry of monthRows(); track (isPurchase(entry) ? 'card-' : 'wallet-') + entry.id) {
         <li class="entry-list-item">
           @if (isPurchase(entry)) {

@@ -122,6 +122,11 @@ describe('EntriesPage', () => {
     fixture.detectChanges();
 
     const page = fixture.nativeElement as HTMLElement;
+    const monthList = page.querySelector('#entry-list .entry-month-list') as HTMLElement;
+    expect(monthList.classList.contains('scroll-area')).toBe(true);
+    expect(monthList.tabIndex).toBe(0);
+    expect(monthList.getAttribute('aria-label')).toBe('Lançamentos do mês');
+    expect(monthList.contains(page.querySelector('#entry-create-trigger'))).toBe(false);
     expect(page.querySelectorAll('#entry-list .entry-row-trigger').length).toBe(2);
     expect(page.querySelector('#entry-list')?.textContent).toContain('Cartão: Cartão Gold');
     (page.querySelector('[aria-label^="Detalhes da compra no cartão"]') as HTMLButtonElement).click();

@@ -16,6 +16,11 @@
   margin-left: auto;
 }
 .entries-month-filter { width: min(100%, 17rem); min-width: 0; }
+.entry-month-list {
+  /* Leave room for the page header, filters, helper text and page padding. */
+  max-height: clamp(12rem, calc(100dvh - 26rem), 34rem);
+  padding-inline-end: 1rem;
+}
 .inline-feedback { margin: .5rem 0 0; }
 .field-error { color: var(--sf-danger); font-weight: 600; }
 .entry-warning {
