@@ -2,89 +2,108 @@
   <div>
     <p class="eyebrow">Crédito</p>
     <h1>Cartões</h1>
-    <p class="page-subtitle">Cadastre e gerencie seus cartões. Registre compras em Lançamentos e consulte os gastos em Faturas.</p>
   </div>
 </header>
 
-<div class="grid">
-  <p-card header="Novo cartão">
-    <form (ngSubmit)="store.createCard()" class="form">
-      <label for="card-name">Nome do cartão</label>
-      <input pInputText id="card-name" name="card-name" [(ngModel)]="store.cardName"
-             required maxlength="120" autocomplete="off" />
-      <label for="card-institution">Instituição</label>
-      <select id="card-institution" name="card-institution"
-              [(ngModel)]="store.cardInstitutionChoice" required>
-        <option value="">Selecione</option>
-        @for (institution of store.institutions(); track institution.id) {
-          @if (institution.code !== 'OUTRA') {
-            <option [value]="institution.name">{{ institution.name }}</option>
-          }
-        }
-        <option value="OUTRA">Outra instituição (informar o nome)</option>
-      </select>
-      @if (store.cardInstitutionChoice === 'OUTRA') {
-        <label for="card-institution-name">Nome da instituição</label>
-        <input pInputText id="card-institution-name" name="card-institution-name"
-               [(ngModel)]="store.cardInstitutionName" maxlength="120" required
-               autocomplete="off" />
+<p-card styleClass="cards-card">
+  <ng-template #title>
+    <div class="cards-heading">
+      <span>Cartões cadastrados</span>
+      <p-button id="card-create-trigger" label="Cadastrar cartão" icon="pi pi-plus"
+                [disabled]="store.busy()" (onClick)="openCreate()" />
+    </div>
+  </ng-template>
+  @if (store.cardsLoading()) {
+    <p role="status">Carregando cartões...</p>
+  } @else if (store.cardsLoadFailed()) {
+    <p>Não foi possível carregar os cartões.</p>
+    <p-button label="Tentar novamente" severity="secondary" (onClick)="store.loadCardCatalog()" />
+  } @else if (store.cards().length === 0) {
+    <p class="empty">Nenhum cartão cadastrado. Use Cadastrar cartão para cadastrar o primeiro.</p>
+  } @else {
+    <ul class="simple-list card-list" aria-label="Cartões cadastrados">
+      @for (card of store.cards(); track card.id) {
+        <li class="card-row">
+          <button type="button" class="card-row-trigger" [disabled]="store.busy()"
+                  [attr.aria-label]="rowAriaLabel(card)"
+                  (click)="openEditor(card)"
+                  (contextmenu)="openContextMenu($event, card, $any($event.currentTarget))"
+                  (keydown)="rowKeydown($event, card, $any($event.currentTarget))">
+            <span class="list-main">
+              {{ card.name }}
+              @if (card.institutionName) { <small class="muted">· {{ card.institutionName }}</small> }
+              @if (!card.active) { <small class="muted">· Inativo</small> }
+            </span>
+            <span class="badge" [class.inactive]="!card.active">
+              fecha {{ card.closingDay }} · vence {{ card.dueDay }}
+            </span>
+          </button>
+          <button type="button" class="card-actions-trigger" [disabled]="store.busy()"
+                  [attr.aria-label]="'Ações do cartão: ' + card.name"
+                  aria-haspopup="menu"
+                  [attr.aria-expanded]="contextMenu()?.card?.id === card.id"
+                  (click)="openActions($event, card, $any($event.currentTarget))">
+            <i class="pi pi-bars" aria-hidden="true"></i>
+          </button>
+        </li>
       }
-      <label for="card-closing-day">Dia de fechamento</label>
-      <p-inputnumber inputId="card-closing-day" name="card-closing-day"
-                     [(ngModel)]="store.cardClosingDay" [min]="1" [max]="28"
-                     [useGrouping]="false" />
-      <label for="card-due-day">Dia de vencimento</label>
-      <p-inputnumber inputId="card-due-day" name="card-due-day" [(ngModel)]="store.cardDueDay"
-                     [min]="1" [max]="28" [useGrouping]="false" />
-      <label for="card-limit">Limite (opcional, apenas informativo)</label>
-      <app-money-field inputId="card-limit" name="card-limit" [(ngModel)]="store.cardLimit" />
-      <label for="card-wallet">Conta de pagamento padrão (opcional)</label>
-      <select id="card-wallet" name="card-wallet" [(ngModel)]="store.cardDefaultWalletId">
-        <option [ngValue]="null">Sem conta padrão</option>
-        @for (wallet of store.activeWallets(); track wallet.id) {
-          <option [ngValue]="wallet.id">{{ wallet.name }}</option>
+    </ul>
+  }
+</p-card>
+
+<app-maintenance-dialog #createDialog dialogTitle="Cadastrar cartão"
+                        fallbackFocusSelector="#card-create-trigger"
+                        [visible]="createOpen()" [busy]="store.busy()"
+                        (closeRequested)="closeCreate()">
+  <form (ngSubmit)="submitCreate()" class="form">
+    <label for="card-name">Nome do cartão</label>
+    <input pInputText id="card-name" name="card-name" [(ngModel)]="store.cardName"
+           required maxlength="120" autocomplete="off" />
+    <label for="card-institution">Instituição</label>
+    <select id="card-institution" name="card-institution"
+            [(ngModel)]="store.cardInstitutionChoice" required>
+      <option value="">Selecione</option>
+      @for (institution of store.institutions(); track institution.id) {
+        @if (institution.code !== 'OUTRA') {
+          <option [value]="institution.name">{{ institution.name }}</option>
         }
-      </select>
-      <div class="form-actions">
-        <p-button type="submit" label="Cadastrar cartão" [loading]="store.busy()"
-                  [disabled]="!store.cardName.trim() || !store.cardInstitution.trim()" />
-      </div>
-    </form>
-  </p-card>
-  <div class="stack">
-    <p-card header="Cartões cadastrados">
-      @if (store.cardsLoading()) {
-        <p role="status">Carregando cartões...</p>
-      } @else if (store.cardsLoadFailed()) {
-        <p>Não foi possível carregar os cartões.</p>
-        <p-button label="Tentar novamente" severity="secondary" (onClick)="store.loadCardCatalog()" />
-      } @else if (store.cards().length === 0) {
-        <p class="empty">Nenhum cartão cadastrado. Use o formulário para cadastrar o primeiro.</p>
-      } @else {
-        <ul class="simple-list">
-          @for (card of store.cards(); track card.id) {
-            <li>
-              <span class="list-main">
-                {{ card.name }}
-                @if (card.institutionName) { <small class="muted">· {{ card.institutionName }}</small> }
-                @if (!card.active) { <small class="muted">· Inativo</small> }
-              </span>
-              <span class="badge" [class.inactive]="!card.active">
-                fecha {{ card.closingDay }} · vence {{ card.dueDay }}
-              </span>
-              <p-button icon="pi pi-pencil" [ariaLabel]="'Editar cartão ' + card.name"
-                        [title]="'Editar cartão ' + card.name" severity="secondary"
-                        [text]="true" [disabled]="store.busy()"
-                        (onClick)="openEditor(card)" />
-            </li>
-          }
-        </ul>
       }
-    </p-card>
-  </div>
-</div>
+      <option value="OUTRA">Outra instituição (informar o nome)</option>
+    </select>
+    @if (store.cardInstitutionChoice === 'OUTRA') {
+      <label for="card-institution-name">Nome da instituição</label>
+      <input pInputText id="card-institution-name" name="card-institution-name"
+             [(ngModel)]="store.cardInstitutionName" maxlength="120" required
+             autocomplete="off" />
+    }
+    <label for="card-closing-day">Dia de fechamento</label>
+    <p-inputnumber inputId="card-closing-day" name="card-closing-day"
+                   [(ngModel)]="store.cardClosingDay" [min]="1" [max]="28"
+                   [useGrouping]="false" />
+    <label for="card-due-day">Dia de vencimento</label>
+    <p-inputnumber inputId="card-due-day" name="card-due-day" [(ngModel)]="store.cardDueDay"
+                   [min]="1" [max]="28" [useGrouping]="false" />
+    <label for="card-limit">Limite (opcional, apenas informativo)</label>
+    <app-money-field inputId="card-limit" name="card-limit" [(ngModel)]="store.cardLimit" />
+    <label for="card-wallet">Conta de pagamento padrão (opcional)</label>
+    <select id="card-wallet" name="card-wallet" [(ngModel)]="store.cardDefaultWalletId">
+      <option [ngValue]="null">Sem conta padrão</option>
+      @for (wallet of store.activeWallets(); track wallet.id) {
+        <option [ngValue]="wallet.id">{{ wallet.name }}</option>
+      }
+    </select>
+    @if (store.error()) { <p class="alert" role="alert">{{ store.error() }}</p> }
+    <div class="form-actions">
+      <p-button type="button" label="Cancelar" severity="secondary" [text]="true"
+                [disabled]="store.busy()" (onClick)="createDialog.requestClose()" />
+      <p-button type="submit" label="Cadastrar cartão" [loading]="store.busy()"
+                [disabled]="createDisabled()" />
+    </div>
+  </form>
+</app-maintenance-dialog>
 
 <app-maintenance-dialog #editor dialogTitle="Gerenciar cartão"
+                        fallbackFocusSelector=".card-row-trigger"
                         [visible]="store.editingCardId !== null"
                         [hasUnsavedChanges]="cardDirty" [busy]="store.busy()"
                         (closeRequested)="closeEditor()">
@@ -137,10 +156,18 @@
                   [disabled]="!store.editingCardName.trim() || !store.editingCardInstitution.trim()" />
       </div>
     </form>
-    <div class="record-operations">
-      <p-button [label]="card.active ? 'Desativar' : 'Reativar'"
-                severity="secondary" [outlined]="true" [disabled]="store.busy()"
-                (onClick)="store.setCardActive(card, !card.active)" />
-    </div>
   }
 </app-maintenance-dialog>
+
+@if (contextMenu(); as menu) {
+  <div class="card-context-menu" role="menu" (keydown)="menuKeydown($event)"
+       [style.left.px]="menu.x" [style.top.px]="menu.y">
+    @if (menu.card.active) {
+      <button type="button" role="menuitem" class="danger"
+              (click)="toggleActive(menu.card)">Desativar cartão</button>
+    } @else {
+      <button type="button" role="menuitem"
+              (click)="toggleActive(menu.card)">Reativar cartão</button>
+    }
+  </div>
+}

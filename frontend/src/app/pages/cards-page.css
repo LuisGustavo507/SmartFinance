@@ -1,0 +1,94 @@
+.cards-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem 1.5rem;
+  width: 100%;
+}
+.cards-heading p-button { margin-left: auto; }
+
+.card-row { position: relative; display: block !important; padding: 0 !important; }
+.card-row-trigger {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .35rem .75rem;
+  width: 100%;
+  min-height: 44px;
+  padding: .7rem 3.35rem .7rem .35rem;
+  border: 0;
+  border-radius: .5rem;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.card-row-trigger:hover,
+.card-row-trigger:focus-visible { background: var(--sf-sky); }
+.card-row-trigger:disabled { cursor: default; }
+.card-row-trigger .list-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .15rem .35rem;
+  min-width: 0;
+}
+.card-row-trigger .badge { justify-self: end; white-space: nowrap; }
+
+.card-actions-trigger {
+  position: absolute;
+  top: .3rem;
+  right: .2rem;
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: .5rem;
+  background: transparent;
+  color: var(--sf-ink);
+  cursor: pointer;
+}
+.card-actions-trigger:hover,
+.card-actions-trigger:focus-visible { background: var(--sf-sky); }
+.card-actions-trigger:disabled { opacity: .5; cursor: default; }
+
+.card-context-menu {
+  position: fixed;
+  z-index: 1200;
+  display: grid;
+  gap: .1rem;
+  width: max-content;
+  min-width: 15rem;
+  max-width: min(22rem, calc(100vw - 1rem));
+  padding: .3rem;
+  border: 1px solid var(--sf-border-soft);
+  border-radius: .6rem;
+  background: var(--sf-white);
+  box-shadow: 0 14px 34px rgba(18, 50, 70, .22);
+}
+.card-context-menu button {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: .55rem .7rem;
+  border: 0;
+  border-radius: .4rem;
+  background: transparent;
+  color: var(--sf-ink);
+  text-align: left;
+  cursor: pointer;
+}
+.card-context-menu button:hover,
+.card-context-menu button:focus-visible { background: var(--sf-sky); }
+.card-context-menu button.danger { color: var(--sf-danger); }
+
+@media (min-width: 760px) {
+  .card-row-trigger { padding-right: 3.35rem; }
+}
+
+@media (min-width: 760px) and (pointer: fine) {
+  .card-row-trigger { padding-right: .35rem; }
+  .card-actions-trigger { display: none; }
+}

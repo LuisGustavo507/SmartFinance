@@ -45,7 +45,8 @@ button, input, select, textarea { font: inherit; }
 }
 .p-card .p-card-title { font-size: 1.05rem; color: var(--sf-ink); }
 .entries-card .p-card-title,
-.payables-card .p-card-title { width: 100%; }
+.payables-card .p-card-title,
+.cards-card .p-card-title { width: 100%; }
 .p-card .p-card-body { padding: 1.15rem 1.25rem; }
 
 /* Page building blocks shared by routed pages. */

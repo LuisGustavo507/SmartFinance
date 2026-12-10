@@ -1168,17 +1168,17 @@ export class FinanceStore {
     }
   }
 
-  async createCard(): Promise<void> {
+  async createCard(): Promise<boolean> {
     this.error.set('');
     if (!this.cardName.trim() || !this.cardInstitution.trim()
       || this.cardClosingDay === null || this.cardDueDay === null) {
       this.error.set('Informe nome, instituição, dia de fechamento e dia de vencimento.');
-      return;
+      return false;
     }
     if (this.cardClosingDay < 1 || this.cardClosingDay > 28
       || this.cardDueDay < 1 || this.cardDueDay > 28) {
       this.error.set('Os dias de fechamento e vencimento devem ficar entre 1 e 28.');
-      return;
+      return false;
     }
     this.busy.set(true);
     let created = false;
@@ -1204,6 +1204,7 @@ export class FinanceStore {
     } finally {
       this.busy.set(false);
     }
+    return created;
   }
 
   async registerCardPurchase(): Promise<boolean> {

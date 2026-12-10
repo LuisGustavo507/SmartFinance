@@ -1,4 +1,4 @@
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { CardsPage } from './pages/cards-page';
@@ -12,6 +12,29 @@ const card = {
   closingDay: 28, dueDay: 5, creditLimit: 5000, defaultPaymentWalletId: null, active: true
 };
 
+function buttonWithText(root: ParentNode, text: string): HTMLButtonElement | undefined {
+  return [...root.querySelectorAll('button')]
+    .find(button => button.textContent?.trim() === text) as HTMLButtonElement | undefined;
+}
+
+function row(fixture: ComponentFixture<CardsPage>): HTMLButtonElement {
+  return (fixture.nativeElement as HTMLElement)
+    .querySelector('.card-row-trigger') as HTMLButtonElement;
+}
+
+async function render(fixture: ComponentFixture<CardsPage>): Promise<void> {
+  fixture.detectChanges();
+  await fixture.whenStable();
+  fixture.detectChanges();
+}
+
+async function openContextMenu(fixture: ComponentFixture<CardsPage>): Promise<HTMLElement | null> {
+  row(fixture).dispatchEvent(
+    new MouseEvent('contextmenu', { bubbles: true, clientX: 20, clientY: 20 }));
+  await render(fixture);
+  return document.querySelector<HTMLElement>('.card-context-menu');
+}
+
 describe('CardsPage', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
@@ -20,7 +43,7 @@ describe('CardsPage', () => {
     }).compileComponents();
   });
 
-  it('shows only the card registration and management, not statements', async () => {
+  it('lists cards in a single full-width card with row-based management', async () => {
     const store = TestBed.inject(FinanceStore);
     const loadCatalog = vi.spyOn(store, 'loadCardCatalog').mockResolvedValue(undefined);
     store.institutions.set([
@@ -28,69 +51,99 @@ describe('CardsPage', () => {
       { id: 2, code: 'OUTRA', name: 'Outra instituição', active: true }
     ]);
     store.cards.set([card]);
-    store.cardStatements.set([{
-      id: 21, ownerUserId: 1, cardId: 3, referenceMonth: '2026-12',
-      closingDate: '2026-11-28', dueDate: '2026-12-05', status: 'ABERTA', totalAmount: 50,
-      appliedCredits: 0, projectedCredits: 0, closedAmount: null,
-      paidAmount: 0, paidOn: null, installments: []
-    }]);
-    store.cardName = 'Cartão Novo';
-    store.cardInstitutionChoice = 'Banco Teste';
 
     const fixture = TestBed.createComponent(CardsPage);
-    fixture.detectChanges();
+    await render(fixture);
     const compiled = fixture.nativeElement as HTMLElement;
 
     expect(loadCatalog).toHaveBeenCalled();
     expect(compiled.querySelector('h1')?.textContent).toContain('Cartões');
-    const institutionSelect = compiled.querySelector('#card-institution') as HTMLSelectElement;
-    expect(institutionSelect.tagName).toBe('SELECT');
-    expect([...institutionSelect.options].map(option => option.value)).toContain('Banco Teste');
-    expect(compiled.querySelector('#card-institution-name')).toBeNull();
+    expect(compiled.querySelector('.page-subtitle')).toBeNull();
+    expect(compiled.textContent).not.toContain('Novo cartão');
+    expect(compiled.querySelector('#card-name')).toBeNull();
+    expect(compiled.querySelector('#card-create-trigger')).not.toBeNull();
+    expect(compiled.querySelector('.pi-pencil')).toBeNull();
     expect(compiled.textContent).toContain('Cartão Gold');
     expect(compiled.textContent).not.toContain('Fatura Cartão Gold');
-    expect(compiled.querySelector('#statement-month')).toBeNull();
-    expect(compiled.textContent).not.toContain('Pagar fatura');
 
-    const createCard = vi.spyOn(store, 'createCard').mockResolvedValue(undefined);
-    const cardButton = [...compiled.querySelectorAll('button')]
-      .find(candidate => candidate.textContent?.includes('Cadastrar cartão')) as HTMLButtonElement;
-    cardButton.click();
-    expect(createCard).toHaveBeenCalled();
-    const editButton = [...compiled.querySelectorAll('button')]
-      .find(candidate => candidate.getAttribute('aria-label') === 'Editar cartão Cartão Gold') as HTMLButtonElement;
-    editButton.click();
-    fixture.detectChanges();
-    await fixture.whenStable();
-    fixture.detectChanges();
+    const rowButton = row(fixture);
+    expect(rowButton.getAttribute('aria-label')).toContain('Gerenciar cartão: Cartão Gold');
+    rowButton.click();
+    await render(fixture);
+
     expect((document.querySelector('#edit-card-name') as HTMLInputElement).value).toBe('Cartão Gold');
     expect((document.querySelector('#edit-card-institution') as HTMLSelectElement).value)
       .toBe('Banco Teste');
-    expect(document.querySelector('#edit-card-institution-name')).toBeNull();
-    expect(document.querySelector('.p-dialog')?.textContent).toContain('Salvar cartão');
+    const dialog = document.querySelector('.p-dialog') as HTMLElement;
+    expect(dialog.textContent).toContain('Salvar cartão');
+    expect(dialog.textContent).not.toContain('Desativar');
   });
 
-  it('asks for the institution name only when the card uses OUTRA', () => {
+  it('registers a card from the modal opened by the header action', async () => {
+    const store = TestBed.inject(FinanceStore);
+    vi.spyOn(store, 'loadCardCatalog').mockResolvedValue(undefined);
+    const createCard = vi.spyOn(store, 'createCard').mockResolvedValue(true);
+    store.institutions.set([
+      { id: 1, code: 'BANCO_TESTE', name: 'Banco Teste', active: true }
+    ]);
+
+    const fixture = TestBed.createComponent(CardsPage);
+    await render(fixture);
+    const page = fixture.componentInstance;
+
+    buttonWithText(fixture.nativeElement as HTMLElement, 'Cadastrar cartão')!.click();
+    await render(fixture);
+
+    const dialog = document.querySelector('.p-dialog') as HTMLElement;
+    expect(dialog.textContent).toContain('Cadastrar cartão');
+    expect(dialog.querySelector('#card-name')).not.toBeNull();
+    const select = dialog.querySelector('#card-institution') as HTMLSelectElement;
+    expect([...select.options].map(option => option.value)).toContain('Banco Teste');
+
+    const name = dialog.querySelector('#card-name') as HTMLInputElement;
+    name.value = 'Cartão Novo';
+    name.dispatchEvent(new Event('input'));
+    select.value = 'Banco Teste';
+    select.dispatchEvent(new Event('change'));
+    await render(fixture);
+    buttonWithText(dialog, 'Cadastrar cartão')!.click();
+    await render(fixture);
+
+    expect(createCard).toHaveBeenCalled();
+    expect(page.createOpen()).toBe(false);
+  });
+
+  it('asks for the institution name only when the card uses OUTRA', async () => {
     const store = TestBed.inject(FinanceStore);
     vi.spyOn(store, 'loadCardCatalog').mockResolvedValue(undefined);
     store.institutions.set([
       { id: 1, code: 'BANCO_TESTE', name: 'Banco Teste', active: true },
       { id: 2, code: 'OUTRA', name: 'Outra instituição', active: true }
     ]);
-    store.cardInstitutionChoice = 'OUTRA';
-    store.cardInstitutionName = 'Banco Novo';
     const fixture = TestBed.createComponent(CardsPage);
-    fixture.detectChanges();
-    const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.querySelector('#card-institution-name')).not.toBeNull();
+    await render(fixture);
+    buttonWithText(fixture.nativeElement as HTMLElement, 'Cadastrar cartão')!.click();
+    await render(fixture);
+
+    const select = document.querySelector('#card-institution') as HTMLSelectElement;
+    select.value = 'OUTRA';
+    select.dispatchEvent(new Event('change'));
+    await render(fixture);
+
+    const dialog = document.querySelector('.p-dialog') as HTMLElement;
+    const otherName = dialog.querySelector('#card-institution-name') as HTMLInputElement;
+    expect(otherName).not.toBeNull();
+    otherName.value = 'Banco Novo';
+    otherName.dispatchEvent(new Event('input'));
+    await render(fixture);
     expect(store.cardInstitution).toBe('Banco Novo');
   });
 
-  it('shows an empty card catalog and a retry when loading fails', () => {
+  it('shows an empty card catalog and a retry when loading fails', async () => {
     const store = TestBed.inject(FinanceStore);
     const loadCatalog = vi.spyOn(store, 'loadCardCatalog').mockResolvedValue(undefined);
     const fixture = TestBed.createComponent(CardsPage);
-    fixture.detectChanges();
+    await render(fixture);
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.textContent).toContain('Nenhum cartão cadastrado');
     store.cardsLoadFailed.set(true);
@@ -102,20 +155,79 @@ describe('CardsPage', () => {
     expect(loadCatalog).toHaveBeenCalledTimes(2);
   });
 
+  it('offers deactivation in a red context menu and confirms before applying it', async () => {
+    const store = TestBed.inject(FinanceStore);
+    vi.spyOn(store, 'loadCardCatalog').mockResolvedValue(undefined);
+    store.cards.set([card]);
+    const setActive = vi.spyOn(store, 'setCardActive').mockResolvedValue(undefined);
+    const ask = vi.spyOn(TestBed.inject(ActionConfirmation), 'ask').mockResolvedValue(true);
+
+    const fixture = TestBed.createComponent(CardsPage);
+    await render(fixture);
+
+    const menu = await openContextMenu(fixture);
+    const item = menu?.querySelector('[role="menuitem"]') as HTMLButtonElement;
+    expect(item.textContent).toContain('Desativar cartão');
+    expect(item.classList.contains('danger')).toBe(true);
+
+    item.click();
+    await render(fixture);
+
+    expect(ask).toHaveBeenCalledWith('Desativar cartão',
+      expect.stringContaining('Cartão Gold'), 'Desativar cartão');
+    expect(setActive).toHaveBeenCalledWith(card, false);
+    expect(document.querySelector('.card-context-menu')).toBeNull();
+  });
+
+  it('keeps the card active when deactivation is cancelled', async () => {
+    const store = TestBed.inject(FinanceStore);
+    vi.spyOn(store, 'loadCardCatalog').mockResolvedValue(undefined);
+    store.cards.set([card]);
+    const setActive = vi.spyOn(store, 'setCardActive').mockResolvedValue(undefined);
+    vi.spyOn(TestBed.inject(ActionConfirmation), 'ask').mockResolvedValue(false);
+
+    const fixture = TestBed.createComponent(CardsPage);
+    await render(fixture);
+
+    (await openContextMenu(fixture))!.querySelector<HTMLButtonElement>('[role="menuitem"]')!.click();
+    await render(fixture);
+
+    expect(setActive).not.toHaveBeenCalled();
+  });
+
+  it('offers reactivation for inactive cards without the danger styling', async () => {
+    const store = TestBed.inject(FinanceStore);
+    vi.spyOn(store, 'loadCardCatalog').mockResolvedValue(undefined);
+    store.cards.set([{ ...card, active: false }]);
+    const setActive = vi.spyOn(store, 'setCardActive').mockResolvedValue(undefined);
+    const ask = vi.spyOn(TestBed.inject(ActionConfirmation), 'ask').mockResolvedValue(true);
+
+    const fixture = TestBed.createComponent(CardsPage);
+    await render(fixture);
+
+    const menu = await openContextMenu(fixture);
+    const item = menu?.querySelector('[role="menuitem"]') as HTMLButtonElement;
+    expect(item.textContent).toContain('Reativar cartão');
+    expect(item.classList.contains('danger')).toBe(false);
+
+    item.click();
+    await render(fixture);
+
+    expect(ask).not.toHaveBeenCalled();
+    expect(setActive).toHaveBeenCalledWith({ ...card, active: false }, true);
+  });
+
   it('requires confirmation before discarding edits in the card dialog', async () => {
     const store = TestBed.inject(FinanceStore);
     vi.spyOn(store, 'loadCardCatalog').mockResolvedValue(undefined);
     store.cards.set([card]);
     const ask = vi.spyOn(TestBed.inject(ActionConfirmation), 'ask').mockResolvedValue(false);
     const fixture = TestBed.createComponent(CardsPage);
-    fixture.detectChanges();
+    await render(fixture);
     const page = fixture.componentInstance;
-    const trigger = [...(fixture.nativeElement as HTMLElement).querySelectorAll('button')]
-      .find(button => button.getAttribute('aria-label') === 'Editar cartão Cartão Gold') as HTMLButtonElement;
-    trigger.click();
-    fixture.detectChanges();
-    await fixture.whenStable();
-    fixture.detectChanges();
+
+    row(fixture).click();
+    await render(fixture);
     const name = document.querySelector('#edit-card-name') as HTMLInputElement;
     name.value = 'Outro nome';
     name.dispatchEvent(new Event('input'));
@@ -123,13 +235,10 @@ describe('CardsPage', () => {
 
     expect(page.cardDirty()).toBe(true);
     const dialog = document.querySelector('.p-dialog') as HTMLElement;
-    expect(dialog.textContent).toContain('Desativar');
-    const cancel = [...dialog.querySelectorAll('button')]
-      .find(button => button.textContent?.trim() === 'Cancelar') as HTMLButtonElement;
+    const cancel = buttonWithText(dialog, 'Cancelar')!;
     cancel.click();
-    fixture.detectChanges();
-    await fixture.whenStable();
-    fixture.detectChanges();
+    await render(fixture);
+
     expect(store.editingCardId).toBe(3);
     expect(ask).toHaveBeenCalledWith('Descartar alterações',
       'Descartar as alterações não salvas?', 'Descartar');
