@@ -61,6 +61,12 @@ class PayableIntegrationTests {
         mvc.perform(get("/api/annual-overview").param("year", month.substring(0, 4)).cookie(owner))
                 .andExpect(jsonPath("$.expenseTotals[%d]".formatted(due.getMonthValue() - 1))
                         .value(100));
+        mvc.perform(get("/api/annual-overview/categories/{categoryId}/items", category)
+                        .param("year", month.substring(0, 4)).cookie(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].source").value("CONTA_PAGAR"))
+                .andExpect(jsonPath("$[0].month").value(due.getMonthValue()))
+                .andExpect(jsonPath("$[0].amount").value(100));
         mvc.perform(get("/api/payables").param("month", due.plusMonths(2).toString().substring(0, 7))
                         .cookie(owner))
                 .andExpect(jsonPath("$[0].id").value(id))
@@ -371,6 +377,11 @@ class PayableIntegrationTests {
                         .value(200))
                 .andExpect(jsonPath("$.expenseTotals[%d]".formatted(paymentMonth)).value(200))
                 .andExpect(jsonPath("$.results[%d]".formatted(paymentMonth)).value(-200));
+        mvc.perform(get("/api/annual-overview/categories/{categoryId}/items", category)
+                        .param("year", String.valueOf(paymentYear)).cookie(owner))
+                .andExpect(jsonPath("$.length()").value(20))
+                .andExpect(jsonPath("$[0].month").value(paidOn.getMonthValue()))
+                .andExpect(jsonPath("$[0].amount").value(10));
         mvc.perform(get("/api/annual-overview").param("year", String.valueOf(dueYear))
                         .cookie(owner))
                 .andExpect(jsonPath("$.categories").isEmpty())

@@ -60,6 +60,7 @@ mais amplo; este README descreve o que o código faz e como executá-lo.
 | `GET /api/monthly-summary?month=YYYY-MM` | Totais realizados, previstos, `pendingExpenses` (contas a pagar não quitadas) e resultado projetado do mês, com grupos por necessidade e por categoria |
 | `GET /api/monthly-summary?month=YYYY-MM&entityId=ID` | Mesmos totais **da entidade** (lançamentos, parcelas de cartão e contas a pagar); créditos não são distribuídos |
 | `GET /api/annual-overview?year=YYYY` | Categorias usadas no ano com 12 valores consolidados, totais mensais de receitas e despesas e resultado projetado; contas a pagar quitadas entram no mês do pagamento, pendentes no vencimento; ano inválido → `400`. Substitui os endpoints antigos `/api/reports/*` |
+| `GET /api/annual-overview/categories/{categoryId}/items?year=YYYY` | Itens individuais da categoria/ano do usuário autenticado (lançamentos, parcelas e contas a pagar), com descrição exibível, mês e valor; sem registros ou categoria alheia → lista vazia; ano inválido → `400` |
 | `POST /api/transfers` | `{ "sourceWalletId", "destinationWalletId", "amount", "description", "transferredAt" }` → `201` |
 | `GET /api/transfers?month=YYYY-MM` | Transferências do usuário no mês do instante ocorrido em UTC |
 | `POST /api/cards` | `{ "name", "institutionName", "closingDay", "dueDay", "creditLimit"?, "defaultPaymentWalletId"? }` → `201` com o cartão |
@@ -461,6 +462,17 @@ o resumo mensal continua atribuindo-a ao vencimento. Parcelas de cartão
 continuam no mês da fatura; pagamento de conta não gera segunda despesa.
 Estornos de parcelas fechadas continuam como despesa bruta na categoria;
 créditos não são rateados nem abatidos. Não inclui transferências.
+
+Na tabela, clicar ou acionar pelo teclado uma categoria alterna uma sublista
+com os itens individuais que compõem seus valores: lançamentos previstos e
+realizados, parcelas de cartão e contas a pagar. O detalhe é carregado sob
+demanda por `GET /api/annual-overview/categories/{categoryId}/items?year=YYYY`,
+restrito ao usuário autenticado e ao ano/categoria, sem alterar o consolidado.
+Cada item ocupa uma linha e apresenta seu valor apenas na coluna do respectivo
+mês de referência da Relação Anual; o filtro de meses limita as linhas e
+colunas visíveis. A descrição vazia usa o nome da entidade vinculada e, se
+não houver entidade, “Sem descrição”. Ao mudar o ano a sublista fecha; falhas
+no carregamento permitem tentar novamente.
 
 O cadastro normaliza o email para minúsculas; duplicidade responde `409`.
 No beta fechado (`smartfinance.registration.invite-required=true`), apenas

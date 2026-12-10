@@ -128,6 +128,24 @@ class EntryIntegrationTests {
                 .andExpect(jsonPath("$.results[0]").value(-30))
                 .andExpect(jsonPath("$.results[1]").value(0))
                 .andExpect(jsonPath("$.results[2]").value(130));
+        mvc.perform(get("/api/annual-overview/categories/{categoryId}/items", expense)
+                        .param("year", "2026").cookie(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].source").value("LANCAMENTO"))
+                .andExpect(jsonPath("$[0].description").value("Janeiro"))
+                .andExpect(jsonPath("$[0].month").value(1))
+                .andExpect(jsonPath("$[0].amount").value(30))
+                .andExpect(jsonPath("$[1].description").value("Março"))
+                .andExpect(jsonPath("$[1].month").value(3))
+                .andExpect(jsonPath("$[1].amount").value(70));
+        mvc.perform(get("/api/annual-overview/categories/{categoryId}/items", income)
+                        .param("year", "2026").cookie(owner))
+                .andExpect(jsonPath("$[0].description").value("Renda de março"))
+                .andExpect(jsonPath("$[0].amount").value(200));
+        mvc.perform(get("/api/annual-overview/categories/{categoryId}/items", expense)
+                        .param("year", "2025").cookie(owner))
+                .andExpect(jsonPath("$.length()").value(0));
         mvc.perform(get("/api/annual-overview").param("year", "2025").cookie(owner))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.categories.length()").value(0))
@@ -137,6 +155,15 @@ class EntryIntegrationTests {
         Cookie anotherUser = login(csrf, "entry-annual-other@example.test");
         mvc.perform(get("/api/annual-overview").param("year", "2026").cookie(anotherUser))
                 .andExpect(jsonPath("$.categories.length()").value(0));
+        mvc.perform(get("/api/annual-overview/categories/{categoryId}/items", expense)
+                        .param("year", "2026").cookie(anotherUser))
+                .andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get("/api/annual-overview/categories/{categoryId}/items", expense)
+                        .param("year", "10000").cookie(owner))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/annual-overview/categories/{categoryId}/items", expense)
+                        .param("year", "2026"))
+                .andExpect(status().isUnauthorized());
         mvc.perform(get("/api/annual-overview").param("year", "10000").cookie(owner))
                 .andExpect(status().isBadRequest());
         mvc.perform(get("/api/annual-overview").param("year", "2026"))
@@ -147,6 +174,41 @@ class EntryIntegrationTests {
         mvc.perform(get("/api/reports/entity-period").param("from", "2026-01")
                         .param("to", "2026-03").cookie(owner))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void annualItemsUseEntityWhenDescriptionIsMissingAndFallbackWithoutEntity() throws Exception {
+        Cookie csrf = csrf();
+        register(csrf, "annual-items-entity@example.test");
+        Cookie owner = login(csrf, "annual-items-entity@example.test");
+        int wallet = wallet(csrf, owner, "Carteira dos detalhes");
+        int expense = category(csrf, owner, "Água detalhes", "DESPESA");
+        int entity = id(mvc.perform(post("/api/entities").cookie(csrf, owner)
+                        .header("X-XSRF-TOKEN", csrf.getValue())
+                        .contentType("application/json").content("{\"name\":\"Companhia de Água\"}"))
+                .andExpect(status().isCreated()).andReturn());
+        mvc.perform(post("/api/entries").cookie(csrf, owner)
+                        .header("X-XSRF-TOKEN", csrf.getValue()).contentType("application/json")
+                        .content("""
+                                {"walletId":%d,"categoryId":%d,"amount":20,
+                                 "occurredOn":"2026-01-03","entityId":%d,"necessity":"NEUTRA"}
+                                """.formatted(wallet, expense, entity)))
+                .andExpect(status().isCreated());
+        mvc.perform(post("/api/entries").cookie(csrf, owner)
+                        .header("X-XSRF-TOKEN", csrf.getValue()).contentType("application/json")
+                        .content("""
+                                {"walletId":%d,"categoryId":%d,"amount":10,
+                                 "occurredOn":"2026-01-04","necessity":"NEUTRA"}
+                                """.formatted(wallet, expense)))
+                .andExpect(status().isCreated());
+        mvc.perform(get("/api/annual-overview/categories/{categoryId}/items", expense)
+                        .param("year", "2026").cookie(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].description").value("Companhia de Água"))
+                .andExpect(jsonPath("$[1].description").value("Sem descrição"));
+        mvc.perform(get("/api/annual-overview").param("year", "2026").cookie(owner))
+                .andExpect(jsonPath("$.categories[0].months[0]").value(30));
     }
 
     @Test

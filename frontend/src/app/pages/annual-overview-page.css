@@ -127,6 +127,37 @@
 .annual-table thead th:not(:first-child) { text-align: right; }
 .annual-table thead th:first-child { background: var(--sf-sky); z-index: 2; }
 .annual-rows th { font-weight: 500; }
+.category-toggle {
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+  width: 100%;
+  padding: .3rem 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.category-toggle:focus-visible, .detail-message button:focus-visible {
+  outline: 2px solid var(--sf-link);
+  outline-offset: 2px;
+}
+.category-toggle .pi { font-size: .7rem; color: var(--sf-link-dark); }
+.detail-row th:first-child, .detail-row td { background: #f4f8fc; }
+.detail-row th:first-child { padding-left: 1.65rem; font-weight: 400; }
+.detail-row td { color: var(--sf-ink); }
+.annual-table .detail-message td { text-align: left; white-space: normal; background: #f4f8fc; }
+.detail-message button {
+  border: 0;
+  padding: .25rem;
+  background: none;
+  color: var(--sf-link-dark);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
 .annual-table td {
   text-align: right;
   white-space: nowrap;

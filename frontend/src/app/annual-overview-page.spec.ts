@@ -92,6 +92,98 @@ describe('AnnualOverviewPage', () => {
     http.verify();
   });
 
+  it('expands individual items, retries errors and closes on a second click or year change', async () => {
+    const fixture = TestBed.createComponent(AnnualOverviewPage);
+    const http = TestBed.inject(HttpTestingController);
+    fixture.detectChanges();
+    const year = fixture.componentInstance.year();
+    http.expectOne('/api/annual-overview?year=' + year).flush({
+      year, categories: [
+        { categoryId: 1, categoryName: 'Salário', kind: 'RECEITA', months: [100, ...Array(11).fill(0)] },
+        { categoryId: 2, categoryName: 'Água', kind: 'DESPESA', months: [50, 30, ...Array(10).fill(0)] }
+      ], incomeTotals: [100, ...Array(11).fill(0)],
+      expenseTotals: [50, 30, ...Array(10).fill(0)],
+      results: [50, -30, ...Array(10).fill(0)]
+    });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    const expense = () => element.querySelector('.annual-expense-rows .category-toggle') as HTMLButtonElement;
+    expense().click();
+    fixture.detectChanges();
+    expect(expense().getAttribute('aria-expanded')).toBe('true');
+    expect(element.querySelector('.annual-expense-rows [role="status"]')?.textContent).toContain('Carregando');
+    http.expectOne('/api/annual-overview/categories/2/items?year=' + year)
+      .flush(null, { status: 500, statusText: 'Server Error' });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(element.querySelector('.annual-expense-rows [role="alert"]')?.textContent).toContain('Não foi possível');
+    (element.querySelector('.detail-message button') as HTMLButtonElement).click();
+    http.expectOne('/api/annual-overview/categories/2/items?year=' + year).flush([
+      { source: 'LANCAMENTO', id: 1, description: 'Água janeiro', month: 1, amount: 50 },
+      { source: 'CONTA_PAGAR', id: 1, description: 'Companhia de água', month: 2, amount: 30 }
+    ]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(element.querySelectorAll('.annual-expense-rows .detail-row')).toHaveLength(2);
+    expect(element.querySelectorAll('.annual-expense-rows .detail-row')[0].querySelectorAll('td')[0].textContent)
+      .toMatch(/R\$\s50,00/);
+    expect(element.querySelectorAll('.annual-expense-rows .detail-row')[1].querySelectorAll('td')[0].textContent)
+      .toBe('');
+    expect(element.querySelector('.annual-expense-rows')?.textContent).toContain('Companhia de água');
+    fixture.componentInstance.toggleMonth(0);
+    fixture.detectChanges();
+    expect(element.querySelectorAll('.annual-expense-rows .detail-row')).toHaveLength(1);
+    expect(element.querySelector('.annual-expense-rows .detail-row')?.textContent).not.toContain('Companhia de água');
+    expense().click();
+    fixture.detectChanges();
+    expect(expense().getAttribute('aria-expanded')).toBe('false');
+    expect(element.querySelectorAll('.detail-row')).toHaveLength(0);
+    expense().click();
+    http.expectOne('/api/annual-overview/categories/2/items?year=' + year).flush([]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(element.querySelector('.detail-message')?.textContent).toContain('Nenhum item');
+    (element.querySelector('button[aria-label^="Ano anterior"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.expandedCategory()).toBeNull();
+    http.expectOne('/api/annual-overview?year=' + (year - 1)).flush({
+      year: year - 1, categories: [], incomeTotals: Array(12).fill(0),
+      expenseTotals: Array(12).fill(0), results: Array(12).fill(0)
+    });
+    await fixture.whenStable();
+    http.verify();
+  });
+
+  it('ignores an obsolete detail response after another category is opened', async () => {
+    const fixture = TestBed.createComponent(AnnualOverviewPage);
+    const http = TestBed.inject(HttpTestingController);
+    fixture.detectChanges();
+    const year = fixture.componentInstance.year();
+    http.expectOne('/api/annual-overview?year=' + year).flush({
+      year, categories: [
+        { categoryId: 1, categoryName: 'Salário', kind: 'RECEITA', months: [100, ...Array(11).fill(0)] },
+        { categoryId: 2, categoryName: 'Água', kind: 'DESPESA', months: [50, ...Array(11).fill(0)] }
+      ], incomeTotals: [100, ...Array(11).fill(0)],
+      expenseTotals: [50, ...Array(11).fill(0)], results: [50, ...Array(11).fill(0)]
+    });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    (element.querySelector('.annual-income-rows .category-toggle') as HTMLButtonElement).click();
+    const stale = http.expectOne('/api/annual-overview/categories/1/items?year=' + year);
+    (element.querySelector('.annual-expense-rows .category-toggle') as HTMLButtonElement).click();
+    const current = http.expectOne('/api/annual-overview/categories/2/items?year=' + year);
+    stale.flush([{ source: 'LANCAMENTO', id: 1, description: 'Resposta antiga', month: 1, amount: 100 }]);
+    current.flush([{ source: 'LANCAMENTO', id: 2, description: 'Resposta atual', month: 1, amount: 50 }]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(element.querySelector('.annual-expense-rows')?.textContent).toContain('Resposta atual');
+    expect(element.textContent).not.toContain('Resposta antiga');
+    expect(fixture.componentInstance.expandedCategory()).toBe(2);
+    http.verify();
+  });
+
   it('filters one or several nonconsecutive months without refetching or changing the totals', async () => {
     const fixture = TestBed.createComponent(AnnualOverviewPage);
     const http = TestBed.inject(HttpTestingController);

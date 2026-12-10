@@ -1,7 +1,7 @@
 import { Component, computed, ElementRef, inject, OnInit, signal, viewChild } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { ButtonModule } from 'primeng/button';
-import { Api, AnnualOverview } from '../api';
+import { Api, AnnualCategoryItem, AnnualOverview } from '../api';
 import { FinanceStore } from '../finance-store';
 import { money } from '../format';
 
@@ -41,8 +41,15 @@ export class AnnualOverviewPage implements OnInit {
   readonly tableMinWidth = computed(() => 220 + this.visibleMonths().length * 112);
   readonly tableMaxWidth = computed(() => 220 + this.visibleMonths().length * 135);
   readonly horizontalOffset = signal(0);
+  readonly expandedCategory = signal<number | null>(null);
+  readonly items = signal<AnnualCategoryItem[]>([]);
+  readonly itemsLoading = signal(false);
+  readonly itemsFailed = signal(false);
+  readonly visibleItems = computed(() => this.items()
+    .filter(item => this.visibleMonths().some(month => month.index === item.month - 1)));
   private readonly annualScroll = viewChild<ElementRef<HTMLElement>>('annualScroll');
   private requestId = 0;
+  private itemsRequestId = 0;
 
   ngOnInit(): void {
     void this.load();
@@ -52,7 +59,41 @@ export class AnnualOverviewPage implements OnInit {
     const next = this.year() + delta;
     if (next < 1 || next > 9998) return;
     this.year.set(next);
+    this.closeCategory();
     void this.load();
+  }
+
+  toggleCategory(categoryId: number): void {
+    if (this.expandedCategory() === categoryId) {
+      this.closeCategory();
+      return;
+    }
+    this.closeCategory();
+    this.expandedCategory.set(categoryId);
+    void this.loadItems(categoryId);
+  }
+
+  private closeCategory(): void {
+    ++this.itemsRequestId;
+    this.expandedCategory.set(null);
+    this.items.set([]);
+    this.itemsLoading.set(false);
+    this.itemsFailed.set(false);
+  }
+
+  async loadItems(categoryId: number): Promise<void> {
+    const request = ++this.itemsRequestId;
+    const year = this.year();
+    this.itemsLoading.set(true);
+    this.itemsFailed.set(false);
+    try {
+      const items = await firstValueFrom(this.api.annualCategoryItems(year, categoryId));
+      if (request === this.itemsRequestId) this.items.set(items);
+    } catch {
+      if (request === this.itemsRequestId) this.itemsFailed.set(true);
+    } finally {
+      if (request === this.itemsRequestId) this.itemsLoading.set(false);
+    }
   }
 
   onHorizontalScroll(event: Event): void {
@@ -110,6 +151,7 @@ export class AnnualOverviewPage implements OnInit {
 
   async load(): Promise<void> {
     const request = ++this.requestId;
+    this.closeCategory();
     const year = this.year();
     this.horizontalOffset.set(0);
     this.overview.set(null);

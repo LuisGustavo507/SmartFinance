@@ -141,3 +141,19 @@ fixo de pixels antes de observar as resoluções reais.
   a seleção, restaurada ao reabrir a página e compartilhada entre os anos.
   Um valor salvo inválido é ignorado; **Todos os meses** remove a preferência.
   A seleção é local ao dispositivo/navegador e não contém dados financeiros.
+
+## Detalhamento por categoria — implementação isolada
+
+- A categoria de receita ou despesa expande na própria tabela ao clicar ou
+  acionar o botão pelo teclado; um segundo acionamento fecha. Uma categoria
+  fica aberta por vez; a mudança de ano fecha os detalhes.
+- Cada item que compõe a categoria aparece em linha própria, alinhado ao mês
+  correspondente: lançamentos realizados/previstos, parcelas de cartão e contas
+  a pagar. O filtro de meses limita as colunas e os itens exibidos. Os totais
+  permanecem inalterados.
+- Quando a descrição está vazia, usar o nome da entidade vinculada; sem entidade,
+  exibir “Sem descrição”. A consulta é autenticada, só de leitura e carregada
+  sob demanda. Há indicação de carregamento e nova tentativa em caso de falha.
+- Sem alteração de esquema, dependências ou outras regras financeiras.
+  Desenvolvido na branch `feat/annual-category-drilldown` e integrado à `main`
+  após autorização do usuário.

@@ -76,11 +76,39 @@
             <tbody>
               @for (row of visibleIncome(); track row.categoryId) {
                 <tr>
-                  <th scope="row">{{ row.categoryName }}</th>
+                  <th scope="row"><button type="button" class="category-toggle"
+                    [attr.aria-expanded]="expandedCategory() === row.categoryId"
+                    [attr.aria-label]="(expandedCategory() === row.categoryId ? 'Fechar ' : 'Abrir ') + row.categoryName"
+                    (click)="toggleCategory(row.categoryId)">
+                    <i class="pi" [class.pi-chevron-down]="expandedCategory() === row.categoryId"
+                       [class.pi-chevron-right]="expandedCategory() !== row.categoryId" aria-hidden="true"></i>
+                    {{ row.categoryName }}
+                  </button></th>
                   @for (month of visibleMonths(); track month.index) {
                     <td>{{ money(row.months[month.index]) }}</td>
                   }
                 </tr>
+                @if (expandedCategory() === row.categoryId) {
+                  @if (itemsLoading()) {
+                    <tr class="detail-message"><td [attr.colspan]="visibleMonths().length + 1" role="status">Carregando itens de {{ row.categoryName }}...</td></tr>
+                  } @else if (itemsFailed()) {
+                    <tr class="detail-message"><td [attr.colspan]="visibleMonths().length + 1" role="alert">
+                      Não foi possível carregar os itens de {{ row.categoryName }}.
+                      <button type="button" (click)="loadItems(row.categoryId)">Tentar novamente</button>
+                    </td></tr>
+                  } @else {
+                    @for (item of visibleItems(); track item.source + '-' + item.id) {
+                      <tr class="detail-row">
+                        <th scope="row">{{ item.description }}</th>
+                        @for (month of visibleMonths(); track month.index) {
+                          <td>{{ item.month === month.index + 1 ? money(item.amount) : '' }}</td>
+                        }
+                      </tr>
+                    } @empty {
+                      <tr class="detail-message"><td [attr.colspan]="visibleMonths().length + 1">Nenhum item nos meses selecionados.</td></tr>
+                    }
+                  }
+                }
               }
             </tbody>
           </table>
@@ -115,11 +143,39 @@
             <tbody>
               @for (row of visibleExpenses(); track row.categoryId) {
                 <tr>
-                  <th scope="row">{{ row.categoryName }}</th>
+                  <th scope="row"><button type="button" class="category-toggle"
+                    [attr.aria-expanded]="expandedCategory() === row.categoryId"
+                    [attr.aria-label]="(expandedCategory() === row.categoryId ? 'Fechar ' : 'Abrir ') + row.categoryName"
+                    (click)="toggleCategory(row.categoryId)">
+                    <i class="pi" [class.pi-chevron-down]="expandedCategory() === row.categoryId"
+                       [class.pi-chevron-right]="expandedCategory() !== row.categoryId" aria-hidden="true"></i>
+                    {{ row.categoryName }}
+                  </button></th>
                   @for (month of visibleMonths(); track month.index) {
                     <td>{{ money(row.months[month.index]) }}</td>
                   }
                 </tr>
+                @if (expandedCategory() === row.categoryId) {
+                  @if (itemsLoading()) {
+                    <tr class="detail-message"><td [attr.colspan]="visibleMonths().length + 1" role="status">Carregando itens de {{ row.categoryName }}...</td></tr>
+                  } @else if (itemsFailed()) {
+                    <tr class="detail-message"><td [attr.colspan]="visibleMonths().length + 1" role="alert">
+                      Não foi possível carregar os itens de {{ row.categoryName }}.
+                      <button type="button" (click)="loadItems(row.categoryId)">Tentar novamente</button>
+                    </td></tr>
+                  } @else {
+                    @for (item of visibleItems(); track item.source + '-' + item.id) {
+                      <tr class="detail-row">
+                        <th scope="row">{{ item.description }}</th>
+                        @for (month of visibleMonths(); track month.index) {
+                          <td>{{ item.month === month.index + 1 ? money(item.amount) : '' }}</td>
+                        }
+                      </tr>
+                    } @empty {
+                      <tr class="detail-message"><td [attr.colspan]="visibleMonths().length + 1">Nenhum item nos meses selecionados.</td></tr>
+                    }
+                  }
+                }
               }
             </tbody>
           </table>

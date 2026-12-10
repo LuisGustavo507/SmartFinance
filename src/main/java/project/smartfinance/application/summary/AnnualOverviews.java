@@ -8,6 +8,7 @@ import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import project.smartfinance.domain.category.Category.Kind;
+import project.smartfinance.domain.summary.AnnualCategoryItem;
 import project.smartfinance.domain.summary.AnnualOverview;
 
 @Service
@@ -20,9 +21,7 @@ public class AnnualOverviews {
 
     @Transactional(readOnly = true)
     public AnnualOverview get(int ownerUserId, int year) {
-        if (year < 1 || year > 9998) {
-            throw new IllegalArgumentException("Ano fora do intervalo permitido");
-        }
+        validateYear(year);
         LocalDate from = LocalDate.of(year, 1, 1);
         var categories = reader.read(ownerUserId, from, from.plusYears(1));
         List<BigDecimal> income = new ArrayList<>(Collections.nCopies(12, BigDecimal.ZERO));
@@ -38,5 +37,18 @@ public class AnnualOverviews {
             results.add(income.get(month).subtract(expenses.get(month)));
         }
         return new AnnualOverview(year, categories, income, expenses, results);
+    }
+
+    @Transactional(readOnly = true)
+    public List<AnnualCategoryItem> items(int ownerUserId, int year, int categoryId) {
+        validateYear(year);
+        LocalDate from = LocalDate.of(year, 1, 1);
+        return reader.readItems(ownerUserId, categoryId, from, from.plusYears(1));
+    }
+
+    private void validateYear(int year) {
+        if (year < 1 || year > 9998) {
+            throw new IllegalArgumentException("Ano fora do intervalo permitido");
+        }
     }
 }

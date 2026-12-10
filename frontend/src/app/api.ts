@@ -110,6 +110,14 @@ export interface AnnualOverview {
   results: number[];
 }
 
+export interface AnnualCategoryItem {
+  source: 'LANCAMENTO' | 'PARCELA' | 'CONTA_PAGAR';
+  id: number;
+  description: string;
+  month: number;
+  amount: number;
+}
+
 export interface NecessityTotal {
   necessity: Necessity | null;
   realizedExpenses: number;
@@ -482,6 +490,11 @@ export class Api {
 
   annualOverview(year: number): Observable<AnnualOverview> {
     return this.http.get<AnnualOverview>('/api/annual-overview', { params: { year } });
+  }
+
+  annualCategoryItems(year: number, categoryId: number): Observable<AnnualCategoryItem[]> {
+    return this.http.get<AnnualCategoryItem[]>(
+      `/api/annual-overview/categories/${categoryId}/items`, { params: { year } });
   }
 
   transfers(month: string): Observable<Transfer[]> {

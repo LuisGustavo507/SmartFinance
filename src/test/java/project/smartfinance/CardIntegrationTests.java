@@ -320,6 +320,13 @@ class CardIntegrationTests {
                 .andExpect(jsonPath("$.categories[0].categoryName").value("Mercado"))
                 .andExpect(jsonPath("$.expenseTotals[%d]".formatted(referenceMonth.getMonthValue() - 1))
                         .value(33.34));
+        mvc.perform(get("/api/annual-overview/categories/{categoryId}/items", expenseCategory)
+                        .param("year", String.valueOf(referenceMonth.getYear())).cookie(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].source").value("PARCELA"))
+                .andExpect(jsonPath("$[0].description").value("Compras do mês"))
+                .andExpect(jsonPath("$[0].month").value(referenceMonth.getMonthValue()))
+                .andExpect(jsonPath("$[0].amount").value(33.34));
         mvc.perform(get("/api/annual-overview")
                         .param("year", String.valueOf(nextMonth.getYear())).cookie(owner))
                 .andExpect(jsonPath("$.expenseTotals[%d]".formatted(nextMonth.getMonthValue() - 1))
@@ -338,15 +345,22 @@ class CardIntegrationTests {
         int category = category(csrf, owner, "Mercado", "DESPESA");
         int cardId = id(mvc.perform(card(csrf, owner, "Cartão sem descrição",
                 "Banco Teste", 28, 5, null, null)).andExpect(status().isCreated()).andReturn());
+        LocalDate purchaseDate = LocalDate.now(ZoneOffset.UTC);
         mvc.perform(post("/api/card-purchases").cookie(csrf, owner)
                         .header("X-XSRF-TOKEN", csrf.getValue())
                         .contentType("application/json")
                         .content("""
                                 {"cardId":%d,"categoryId":%d,"amount":1,
                                  "purchasedOn":"%s","installments":1,"necessity":"NEUTRA"}
-                                """.formatted(cardId, category, LocalDate.now(ZoneOffset.UTC))))
+                                """.formatted(cardId, category, purchaseDate)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.description").value(""));
+        YearMonth month = YearMonth.from(dueDate(28, 5, closingAfter(28, purchaseDate)));
+        mvc.perform(get("/api/annual-overview/categories/{categoryId}/items", category)
+                        .param("year", String.valueOf(month.getYear())).cookie(owner))
+                .andExpect(jsonPath("$[0].description").value("Sem descrição"))
+                .andExpect(jsonPath("$[0].month").value(month.getMonthValue()))
+                .andExpect(jsonPath("$[0].amount").value(1));
     }
 
     @Test
