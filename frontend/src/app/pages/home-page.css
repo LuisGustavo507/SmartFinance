@@ -20,7 +20,10 @@
 .home-error p { margin-top: 0; }
 
 /* Reserve room for the header, month selector and card padding on desktop. */
-.recent-list { max-height: clamp(12rem, calc(100dvh - 24rem), 30rem); }
+.recent-list {
+  max-height: clamp(12rem, calc(100dvh - 24rem), 30rem);
+  padding-inline-end: 1rem;
+}
 .recent-list li { align-items: flex-start; }
 .recent-description { display: block; font-weight: 600; }
 .recent-detail { display: block; margin-top: .1rem; color: var(--sf-muted); font-size: .84rem; }
