@@ -76,6 +76,10 @@ describe('HomePage', () => {
     expect(page.querySelector('.summary-list .total')?.textContent).toMatch(/R\$\s2\.950,00/);
 
     const rows = [...page.querySelectorAll('.recent-list li')];
+    const list = page.querySelector('.recent-list') as HTMLElement;
+    expect(list.classList.contains('scroll-area')).toBe(true);
+    expect(list.tabIndex).toBe(0);
+    expect(list.getAttribute('aria-label')).toBe('Últimos lançamentos');
     expect(rows).toHaveLength(3);
     expect(rows[0].textContent).toContain('Compra no crédito');
     expect(rows[0].textContent).toContain('Cartão: Cartão Gold · Sem entidade');

@@ -37,7 +37,8 @@
         <p-button routerLink="/lancamentos" label="Registrar o primeiro" icon="pi pi-plus"
                   severity="secondary" [text]="true" />
       } @else {
-        <ul class="simple-list recent-list">
+        <ul class="simple-list recent-list scroll-area" tabindex="0"
+            aria-label="Últimos lançamentos">
           @for (entry of recentMovements(); track (isCardPurchase(entry) ? 'card-' : 'wallet-') + entry.id) {
             <li>
               @if (isCardPurchase(entry)) {
