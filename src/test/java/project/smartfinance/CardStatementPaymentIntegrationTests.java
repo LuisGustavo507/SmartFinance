@@ -8,8 +8,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.YearMonth;
 import java.time.ZoneOffset;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
@@ -38,6 +40,9 @@ class CardStatementPaymentIntegrationTests {
     @Autowired
     CardStatementProcessor processor;
 
+    @Autowired
+    Clock clock;
+
     @Test
     void reversalCancelsOpenInstallmentsWithoutCreditAndIsIdempotent() throws Exception {
         Cookie csrf = csrf();
@@ -48,7 +53,7 @@ class CardStatementPaymentIntegrationTests {
         int category = category(csrf, owner, "Loja", "DESPESA");
         int card = card(csrf, owner, "Cartão Reversível", 28, 5);
         MvcResult purchase = mvc.perform(purchase(csrf, owner, card, category, "Compra",
-                        "30.00", LocalDate.now(ZoneOffset.UTC), 2))
+                        "30.00", LocalDate.now(clock), 2))
                 .andExpect(status().isCreated()).andReturn();
         int id = intValue(purchase, "$.id");
         String month = value(purchase, "$.installments[0].statementReferenceMonth");
@@ -67,7 +72,7 @@ class CardStatementPaymentIntegrationTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CANCELADA"));
         mvc.perform(get("/api/card-credits").param("month",
-                        java.time.YearMonth.now(ZoneOffset.UTC).toString()).cookie(owner))
+                        YearMonth.now(clock).toString()).cookie(owner))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
         mvc.perform(get("/api/monthly-summary").param("month", month).cookie(owner))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.plannedExpenses").value(0));
@@ -81,7 +86,7 @@ class CardStatementPaymentIntegrationTests {
         int wallet = wallet(csrf, owner);
         int category = category(csrf, owner, "Loja", "DESPESA");
         int card = card(csrf, owner, "Cartão Com Crédito", 28, 5);
-        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        LocalDate today = LocalDate.now(clock);
         MvcResult purchase = mvc.perform(purchase(csrf, owner, card, category, "Compra",
                         "40.00", today, 2))
                 .andExpect(status().isCreated()).andReturn();
@@ -109,12 +114,12 @@ class CardStatementPaymentIntegrationTests {
                 .andExpect(jsonPath("$.categories[0].months[%d]".formatted(
                         Integer.parseInt(oldMonth.substring(5)) - 1)).value(20));
         mvc.perform(get("/api/card-credits").param("month",
-                        java.time.YearMonth.now(ZoneOffset.UTC).toString()).cookie(owner))
+                        YearMonth.now(clock).toString()).cookie(owner))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].originalAmount").value(20))
                 .andExpect(jsonPath("$[0].availableAmount").value(20));
         mvc.perform(get("/api/monthly-summary").param("month",
-                        java.time.YearMonth.now(ZoneOffset.UTC).toString()).cookie(owner))
+                        YearMonth.now(clock).toString()).cookie(owner))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.reversalCreditsGenerated").value(20))
                 .andExpect(jsonPath("$.reversalCreditsApplied").value(0));
@@ -144,7 +149,7 @@ class CardStatementPaymentIntegrationTests {
                 .andExpect(jsonPath("$.appliedCredits").value(20))
                 .andExpect(jsonPath("$.closedAmount").value(10));
         mvc.perform(get("/api/card-credits").param("month",
-                        java.time.YearMonth.now(ZoneOffset.UTC).toString()).cookie(owner))
+                        YearMonth.now(clock).toString()).cookie(owner))
                 .andExpect(status().isOk()).andExpect(jsonPath("$[0].availableAmount").value(0));
         mvc.perform(get("/api/monthly-summary").param("month",
                         value(newPurchase, "$.installments[0].statementReferenceMonth")).cookie(owner))
@@ -167,7 +172,7 @@ class CardStatementPaymentIntegrationTests {
         Cookie owner = login(csrf, "reverse-order@example.test");
         int category = category(csrf, owner, "Loja", "DESPESA");
         int card = card(csrf, owner, "Cartão FIFO", 28, 5);
-        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        LocalDate today = LocalDate.now(clock);
         MvcResult first = mvc.perform(purchase(csrf, owner, card, category,
                         "Primeira", "20.00", today, 1))
                 .andExpect(status().isCreated()).andReturn();
@@ -247,7 +252,7 @@ class CardStatementPaymentIntegrationTests {
         int categoryId = category(csrf, owner, "Mercado", "DESPESA");
         int cardId = card(csrf, owner, "Cartão Pago", 28, 5);
 
-        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        LocalDate today = LocalDate.now(clock);
         MvcResult purchase = mvc.perform(purchase(csrf, owner, cardId, categoryId, "Compras",
                         "75.00", today, 1))
                 .andExpect(status().isCreated()).andReturn();
@@ -301,7 +306,7 @@ class CardStatementPaymentIntegrationTests {
         int categoryId = category(csrf, owner, "Mercado", "DESPESA");
         int cardId = card(csrf, owner, "Cartão Atrasado", 28, 5);
 
-        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        LocalDate today = LocalDate.now(clock);
         MvcResult purchase = mvc.perform(purchase(csrf, owner, cardId, categoryId, "Compras",
                         "40.00", today, 1))
                 .andExpect(status().isCreated()).andReturn();
@@ -330,7 +335,7 @@ class CardStatementPaymentIntegrationTests {
         register(csrf, "empty-owner@example.test");
         Cookie owner = login(csrf, "empty-owner@example.test");
         int cardId = card(csrf, owner, "Cartão Sem Compras", 28, 5);
-        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        LocalDate today = LocalDate.now(clock);
 
         jdbc.update("""
                 INSERT INTO fatura_cartao
@@ -363,7 +368,7 @@ class CardStatementPaymentIntegrationTests {
         int categoryId = category(csrf, owner, "Mercado", "DESPESA");
         int cardId = card(csrf, owner, "Cartão Regras", 28, 5);
 
-        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        LocalDate today = LocalDate.now(clock);
         MvcResult purchase = mvc.perform(purchase(csrf, owner, cardId, categoryId, "Compras",
                         "75.00", today, 1))
                 .andExpect(status().isCreated()).andReturn();
@@ -403,7 +408,7 @@ class CardStatementPaymentIntegrationTests {
         int card = card(csrf, owner, "Cartão Vínculo", 28, 5);
         int first = entity(csrf, owner, "Fornecedor A");
         int second = entity(csrf, owner, "Fornecedor B");
-        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        LocalDate today = LocalDate.now(clock);
         MvcResult purchase = mvc.perform(purchase(csrf, owner, card, category, "Compra vinculada",
                         "50.00", today, 1))
                 .andExpect(status().isCreated()).andReturn();
@@ -460,8 +465,9 @@ class CardStatementPaymentIntegrationTests {
                 .cookie(csrf, access).header("X-XSRF-TOKEN", csrf.getValue())
                 .contentType("application/json")
                 .content("""
-                        {"walletId":%d,"amount":%s,"paidOn":"%sT00:00:00-03:00"}
-                        """.formatted(walletId, amount == null ? "null" : amount, paidOn));
+                        {"walletId":%d,"amount":%s,"paidOn":"%s"}
+                        """.formatted(walletId, amount == null ? "null" : amount,
+                        paidOn.atStartOfDay(clock.getZone()).toOffsetDateTime()));
     }
 
     private MockHttpServletRequestBuilder purchase(Cookie csrf, Cookie access, int cardId,

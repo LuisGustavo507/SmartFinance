@@ -11,9 +11,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import jakarta.servlet.http.Cookie;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -36,6 +36,9 @@ class CategoryIntegrationTests {
     @Autowired
     JdbcTemplate jdbc;
 
+    @Autowired
+    Clock clock;
+
     @Test
     void deactivationKeepsHistoryAndBlocksNewEntriesUntilReactivated() throws Exception {
         Cookie csrf = csrf();
@@ -48,7 +51,7 @@ class CategoryIntegrationTests {
                         .contentType("application/json")
                         .content("{\"name\":\"Alimentação\",\"kind\":\"DESPESA\"}"))
                 .andExpect(status().isCreated()).andReturn());
-        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        LocalDate today = LocalDate.now(clock);
         int wallet = id(mvc.perform(post("/api/wallets").cookie(csrf, owner)
                         .header("X-XSRF-TOKEN", csrf.getValue())
                         .contentType("application/json")
@@ -115,7 +118,7 @@ class CategoryIntegrationTests {
                 .contentType("application/json")
                 .content("{\"name\":\"Livre\",\"kind\":\"DESPESA\"}"))
                 .andExpect(status().isCreated()).andReturn());
-        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        LocalDate today = LocalDate.now(clock);
         int wallet = id(mvc.perform(post("/api/wallets").cookie(csrf, owner)
                 .header("X-XSRF-TOKEN", csrf.getValue())
                 .contentType("application/json")

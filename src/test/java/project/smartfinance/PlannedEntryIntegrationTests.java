@@ -7,9 +7,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -44,6 +44,9 @@ class PlannedEntryIntegrationTests {
     @Autowired
     TransactionTemplate transactions;
 
+    @Autowired
+    Clock clock;
+
     @Test
     void planCancelAndCatchUpAreOwnerScopedAndIdempotent() throws Exception {
         Cookie csrf = csrf();
@@ -53,7 +56,7 @@ class PlannedEntryIntegrationTests {
         Cookie other = login(csrf, "plan-other@example.test");
         int walletId = wallet(csrf, owner);
         int categoryId = category(csrf, owner);
-        LocalDate expected = LocalDate.now(ZoneOffset.UTC).plusDays(3);
+        LocalDate expected = LocalDate.now(clock).plusDays(3);
         String month = expected.toString().substring(0, 7);
 
         MvcResult first = mvc.perform(plan(csrf, owner, walletId, categoryId,
@@ -99,8 +102,7 @@ class PlannedEntryIntegrationTests {
 
         int dueId = id(mvc.perform(plan(csrf, owner, walletId, categoryId, expected))
                 .andExpect(status().isCreated()).andReturn());
-        LocalDate missed = LocalDate.now(java.time.ZoneId.of("America/Sao_Paulo"))
-                .withDayOfMonth(1);
+        LocalDate missed = LocalDate.now(clock).withDayOfMonth(1);
         jdbc.update("""
                 UPDATE lancamento_financeiro
                 SET data_prevista = ?, mes_referencia = ?
@@ -150,9 +152,9 @@ class PlannedEntryIntegrationTests {
         int walletId = wallet(csrf, owner);
         int categoryId = category(csrf, owner);
         int foreignCategory = category(csrf, other);
-        LocalDate future = LocalDate.now(ZoneOffset.UTC).plusDays(7);
+        LocalDate future = LocalDate.now(clock).plusDays(7);
 
-        mvc.perform(plan(csrf, owner, walletId, categoryId, LocalDate.now(ZoneOffset.UTC)))
+        mvc.perform(plan(csrf, owner, walletId, categoryId, LocalDate.now(clock)))
                 .andExpect(status().isBadRequest());
         mvc.perform(plan(csrf, owner, walletId, categoryId, LocalDate.of(2019, 12, 31)))
                 .andExpect(status().isBadRequest());
@@ -192,7 +194,7 @@ class PlannedEntryIntegrationTests {
         Cookie other = login(csrf, "series-other@example.test");
         int walletId = wallet(csrf, owner);
         int categoryId = category(csrf, owner);
-        LocalDate first = LocalDate.of(LocalDate.now(ZoneOffset.UTC).getYear() + 1, 1, 31);
+        LocalDate first = LocalDate.of(LocalDate.now(clock).getYear() + 1, 1, 31);
         int entityId = id(mvc.perform(post("/api/entities")
                         .cookie(csrf, owner).header("X-XSRF-TOKEN", csrf.getValue())
                         .contentType("application/json").content("{\"name\":\"Academia\"}"))
@@ -255,7 +257,7 @@ class PlannedEntryIntegrationTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.plannedExpenses").value(0));
 
-        LocalDate missed = LocalDate.now(ZoneOffset.UTC).minusDays(2);
+        LocalDate missed = LocalDate.now(clock).minusDays(2);
         jdbc.update("""
                 UPDATE lancamento_financeiro SET data_prevista = ?, mes_referencia = ?
                 WHERE id = ?
@@ -291,13 +293,13 @@ class PlannedEntryIntegrationTests {
         int walletId = wallet(csrf, owner);
         int categoryId = category(csrf, owner);
         int foreignCategoryId = category(csrf, other);
-        LocalDate future = LocalDate.now(ZoneOffset.UTC).plusDays(10);
+        LocalDate future = LocalDate.now(clock).plusDays(10);
 
         mvc.perform(series(csrf, owner, walletId, categoryId, future, 0, null))
                 .andExpect(status().isBadRequest());
         mvc.perform(series(csrf, owner, walletId, categoryId, future, 121, null))
                 .andExpect(status().isBadRequest());
-        mvc.perform(series(csrf, owner, walletId, categoryId, LocalDate.now(ZoneOffset.UTC),
+        mvc.perform(series(csrf, owner, walletId, categoryId, LocalDate.now(clock),
                         3, null))
                 .andExpect(status().isBadRequest());
         mvc.perform(series(csrf, owner, walletId, foreignCategoryId, future, 3, null))
