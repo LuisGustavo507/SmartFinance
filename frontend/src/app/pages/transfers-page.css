@@ -1,0 +1,6 @@
+.transfers-layout > p-card { align-self: start; }
+.transfers-list-column {
+  align-self: center;
+  width: 100%;
+  min-width: 0;
+}

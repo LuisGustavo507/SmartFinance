@@ -13,7 +13,8 @@ import { MonthNavigation } from '../month-navigation';
 @Component({
   selector: 'app-transfers-page',
   imports: [FormsModule, ButtonModule, CardModule, InputNumberModule, InputTextModule, MoneyField, DateField, MonthNavigation],
-  templateUrl: './transfers-page.html'
+  templateUrl: './transfers-page.html',
+  styleUrl: './transfers-page.css'
 })
 export class TransfersPage {
   readonly store = inject(FinanceStore);

@@ -2,11 +2,10 @@
   <div>
     <p class="eyebrow">Entre contas</p>
     <h1>Transferências</h1>
-    <p class="page-subtitle">Movimente saldo entre carteiras. Transferências não contam como receita ou despesa.</p>
   </div>
 </header>
 
-<div class="grid">
+<div class="grid transfers-layout">
   <p-card header="Registrar transferência">
     <form (ngSubmit)="store.createTransfer()" class="form">
       <label for="transfer-source">Origem</label>
@@ -40,11 +39,11 @@
     </form>
   </p-card>
 
-  <div class="stack">
+  <div class="stack transfers-list-column">
     <div>
-      <label for="transfer-month">Mês (UTC)</label>
-       <app-month-navigation inputId="transfer-month" [month]="store.transferMonth"
-                             (monthChange)="changeMonth($event)" />
+      <label class="sr-only" for="transfer-month">Mês das transferências</label>
+      <app-month-navigation inputId="transfer-month" [month]="store.transferMonth"
+                            (monthChange)="changeMonth($event)" />
     </div>
     <p-card [header]="'Transferências de ' + monthLabel(store.transferMonth)">
       @if (store.transfersLoading()) {
