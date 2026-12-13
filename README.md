@@ -464,15 +464,19 @@ Estornos de parcelas fechadas continuam como despesa bruta na categoria;
 créditos não são rateados nem abatidos. Não inclui transferências.
 
 Na tabela, clicar ou acionar pelo teclado uma categoria alterna uma sublista
-com os itens individuais que compõem seus valores: lançamentos previstos e
-realizados, parcelas de cartão e contas a pagar. O detalhe é carregado sob
-demanda por `GET /api/annual-overview/categories/{categoryId}/items?year=YYYY`,
-restrito ao usuário autenticado e ao ano/categoria, sem alterar o consolidado.
-Cada item ocupa uma linha e apresenta seu valor apenas na coluna do respectivo
-mês de referência da Relação Anual; o filtro de meses limita as linhas e
-colunas visíveis. A descrição vazia usa o nome da entidade vinculada e, se
-não houver entidade, “Sem descrição”. Ao mudar o ano a sublista fecha; falhas
-no carregamento permitem tentar novamente.
+com os itens que compõem seus valores: lançamentos previstos e realizados,
+parcelas de cartão e contas a pagar. O detalhe é carregado sob demanda por
+`GET /api/annual-overview/categories/{categoryId}/items?year=YYYY`, restrito
+ao usuário autenticado e ao ano/categoria, sem alterar o consolidado. A resposta
+inclui `seriesId` (nulo para avulsos e parcelas). Ocorrências da mesma série
+explícita de lançamentos ou contas a pagar, com a mesma descrição, ocupam
+uma linha e mostram os valores lado a lado por mês; se mais de uma ocorrência
+cair no mesmo mês, o valor é somado e a quantidade é indicada. Avulsos e
+parcelas continuam em linhas individuais mesmo com descrições iguais.
+O filtro de meses limita as linhas e colunas visíveis. A descrição vazia usa
+o nome da entidade vinculada e, se não houver entidade, “Sem descrição”.
+Ao mudar o ano a sublista fecha; falhas no carregamento permitem tentar
+novamente.
 
 O cadastro normaliza o email para minúsculas; duplicidade responde `409`.
 No beta fechado (`smartfinance.registration.invite-required=true`), apenas

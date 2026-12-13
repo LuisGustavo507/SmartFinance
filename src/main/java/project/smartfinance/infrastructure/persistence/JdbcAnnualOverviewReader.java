@@ -81,14 +81,14 @@ class JdbcAnnualOverviewReader implements AnnualOverviewReader {
         return jdbc.query("""
                 WITH movimentos AS (
                     SELECT 'LANCAMENTO' AS origem, l.id, l.categoria_id, l.mes_referencia AS mes,
-                        l.descricao, l.entidade_id, l.valor
+                        l.descricao, l.entidade_id, l.valor, l.serie_id
                     FROM lancamento_financeiro l
                     WHERE l.owner_user_id = ? AND l.categoria_id = ?
                         AND l.mes_referencia >= ? AND l.mes_referencia < ?
                         AND l.status IN ('PREVISTO', 'EFETIVADO')
                     UNION ALL
                     SELECT 'PARCELA', p.id, purchase.categoria_id, f.mes_referencia,
-                        purchase.descricao, purchase.entidade_id, p.valor
+                        purchase.descricao, purchase.entidade_id, p.valor, NULL::integer
                     FROM parcela_cartao p
                     JOIN compra_cartao purchase ON purchase.id = p.compra_cartao_id
                         AND purchase.owner_user_id = p.owner_user_id
@@ -103,7 +103,7 @@ class JdbcAnnualOverviewReader implements AnnualOverviewReader {
                     UNION ALL
                     SELECT 'CONTA_PAGAR', o.id, o.categoria_id,
                         date_trunc('month', COALESCE(p.pago_em, o.data_vencimento))::date,
-                        o.descricao, o.entidade_id, o.valor
+                        o.descricao, o.entidade_id, o.valor, o.serie_id
                     FROM conta_pagar o
                     LEFT JOIN pagamento_conta_pagar p ON p.conta_pagar_id = o.id
                         AND p.owner_user_id = o.owner_user_id AND p.estornado_em IS NULL
@@ -113,13 +113,14 @@ class JdbcAnnualOverviewReader implements AnnualOverviewReader {
                 )
                 SELECT m.origem, m.id,
                     COALESCE(NULLIF(BTRIM(m.descricao), ''), e.nome, 'Sem descrição'),
-                    EXTRACT(MONTH FROM m.mes)::int, m.valor
+                    EXTRACT(MONTH FROM m.mes)::int, m.valor, m.serie_id
                 FROM movimentos m
                 JOIN categoria c ON c.id = m.categoria_id AND c.owner_user_id = ?
                 LEFT JOIN entidade e ON e.id = m.entidade_id AND e.owner_user_id = ?
                 ORDER BY m.mes, m.origem, m.id
                 """, (rs, row) -> new AnnualCategoryItem(rs.getString(1), rs.getInt(2),
-                rs.getString(3), rs.getInt(4), rs.getBigDecimal(5)),
+                rs.getString(3), rs.getInt(4), rs.getBigDecimal(5),
+                (Integer) rs.getObject(6)),
                 ownerUserId, categoryId, from, until,
                 ownerUserId, categoryId, from, until,
                 ownerUserId, categoryId, from, until, ownerUserId, ownerUserId);

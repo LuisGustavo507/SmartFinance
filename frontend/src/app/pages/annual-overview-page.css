@@ -148,6 +148,7 @@
 .detail-row th:first-child, .detail-row td { background: #f4f8fc; }
 .detail-row th:first-child { padding-left: 1.65rem; font-weight: 400; }
 .detail-row td { color: var(--sf-ink); }
+.detail-count { margin-left: .2rem; color: var(--sf-muted); font-size: .75rem; }
 .annual-table .detail-message td { text-align: left; white-space: normal; background: #f4f8fc; }
 .detail-message button {
   border: 0;

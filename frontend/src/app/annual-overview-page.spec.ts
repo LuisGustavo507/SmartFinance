@@ -184,6 +184,59 @@ describe('AnnualOverviewPage', () => {
     http.verify();
   });
 
+  it('aligns explicit series across months without merging unrelated items or hiding same-month payments', async () => {
+    const fixture = TestBed.createComponent(AnnualOverviewPage);
+    const http = TestBed.inject(HttpTestingController);
+    fixture.detectChanges();
+    const year = fixture.componentInstance.year();
+    http.expectOne('/api/annual-overview?year=' + year).flush({
+      year, categories: [{ categoryId: 2, categoryName: 'Energia elétrica', kind: 'DESPESA',
+        months: [120, 380.02, 75, ...Array(9).fill(0)] }],
+      incomeTotals: Array(12).fill(0), expenseTotals: [120, 380.02, 75, ...Array(9).fill(0)],
+      results: [-120, -380.02, -75, ...Array(9).fill(0)]
+    });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    (element.querySelector('.annual-expense-rows .category-toggle') as HTMLButtonElement).click();
+    http.expectOne('/api/annual-overview/categories/2/items?year=' + year).flush([
+      { source: 'LANCAMENTO', id: 1, seriesId: 7, description: 'Conta de Luz', month: 1, amount: 100 },
+      { source: 'LANCAMENTO', id: 2, seriesId: 7, description: 'Conta de Luz', month: 2, amount: 110 },
+      { source: 'LANCAMENTO', id: 3, seriesId: 8, description: 'Conta de Luz', month: 1, amount: 20 },
+      { source: 'LANCAMENTO', id: 4, seriesId: null, description: 'Conta de Luz', month: 2, amount: 10 },
+      { source: 'LANCAMENTO', id: 5, seriesId: null, description: 'Conta de Luz', month: 2, amount: 10 },
+      { source: 'PARCELA', id: 6, seriesId: null, description: 'Conta de Luz', month: 2, amount: 10 },
+      { source: 'CONTA_PAGAR', id: 7, seriesId: 11, description: 'Aluguel', month: 2, amount: 100.01 },
+      { source: 'CONTA_PAGAR', id: 8, seriesId: 11, description: 'Aluguel', month: 2, amount: 100.01 },
+      { source: 'CONTA_PAGAR', id: 9, seriesId: 11, description: 'Aluguel', month: 3, amount: 70 },
+      { source: 'CONTA_PAGAR', id: 10, seriesId: 11, description: 'Aluguel reajustado', month: 3, amount: 5 },
+      { source: 'LANCAMENTO', id: 11, seriesId: 7, description: 'Conta de Luz reajustada', month: 2, amount: 50 }
+    ]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const rows = () => Array.from(element.querySelectorAll('.annual-expense-rows .detail-row'));
+    expect(rows()).toHaveLength(8);
+    const firstCells = rows()[0].querySelectorAll('td');
+    expect(firstCells[0].textContent).toMatch(/R\$\s100,00/);
+    expect(firstCells[1].textContent).toMatch(/R\$\s110,00/);
+    expect(firstCells[2].textContent?.trim()).toBe('');
+    expect(rows().filter(row => row.querySelector('th')?.textContent === 'Conta de Luz')).toHaveLength(5);
+    const rentCells = rows().find(row => row.querySelector('th')?.textContent === 'Aluguel')!.querySelectorAll('td');
+    expect(rentCells[1].textContent).toMatch(/R\$\s200,02\s*\(2x\)/);
+    expect(rentCells[1].querySelector('.detail-count')?.getAttribute('aria-label')).toBe('2 ocorrências');
+    expect(rentCells[2].textContent).toMatch(/R\$\s70,00/);
+    expect(element.querySelector('.annual-expense-rows .category-toggle')?.parentElement?.parentElement?.textContent)
+      .toMatch(/R\$\s380,02/);
+    fixture.componentInstance.toggleMonth(1);
+    fixture.detectChanges();
+    expect(rows()).toHaveLength(6);
+    expect(rows()[0].querySelectorAll('td')).toHaveLength(1);
+    expect(rows()[0].querySelector('td')?.textContent).toMatch(/R\$\s110,00/);
+    expect(rows().find(row => row.querySelector('th')?.textContent === 'Aluguel')?.textContent)
+      .toMatch(/R\$\s200,02\s*\(2x\)/);
+    http.verify();
+  });
+
   it('filters one or several nonconsecutive months without refetching or changing the totals', async () => {
     const fixture = TestBed.createComponent(AnnualOverviewPage);
     const http = TestBed.inject(HttpTestingController);

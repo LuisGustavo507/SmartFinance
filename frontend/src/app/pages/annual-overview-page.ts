@@ -5,6 +5,13 @@ import { Api, AnnualCategoryItem, AnnualOverview } from '../api';
 import { FinanceStore } from '../finance-store';
 import { money } from '../format';
 
+interface AnnualDetailRow {
+  key: string;
+  description: string;
+  amounts: (number | null)[];
+  counts: number[];
+}
+
 @Component({
   selector: 'app-annual-overview-page',
   imports: [ButtonModule],
@@ -45,8 +52,26 @@ export class AnnualOverviewPage implements OnInit {
   readonly items = signal<AnnualCategoryItem[]>([]);
   readonly itemsLoading = signal(false);
   readonly itemsFailed = signal(false);
-  readonly visibleItems = computed(() => this.items()
-    .filter(item => this.visibleMonths().some(month => month.index === item.month - 1)));
+  readonly visibleItems = computed(() => {
+    const groups = new Map<string, AnnualDetailRow>();
+    for (const item of this.items()) {
+      if (!this.visibleMonths().some(month => month.index === item.month - 1)) continue;
+      const key = item.seriesId != null && item.source !== 'PARCELA'
+        ? `${item.source}-series-${item.seriesId}-${item.description}`
+        : `${item.source}-item-${item.id}`;
+      let row = groups.get(key);
+      if (!row) {
+        row = { key, description: item.description, amounts: Array(12).fill(null),
+          counts: Array(12).fill(0) };
+        groups.set(key, row);
+      }
+      const month = item.month - 1;
+      row.amounts[month] = (Math.round((row.amounts[month] ?? 0) * 100)
+        + Math.round(item.amount * 100)) / 100;
+      row.counts[month]++;
+    }
+    return [...groups.values()];
+  });
   private readonly annualScroll = viewChild<ElementRef<HTMLElement>>('annualScroll');
   private requestId = 0;
   private itemsRequestId = 0;

@@ -116,6 +116,7 @@ export interface AnnualCategoryItem {
   description: string;
   month: number;
   amount: number;
+  seriesId: number | null;
 }
 
 export interface NecessityTotal {

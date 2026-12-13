@@ -157,3 +157,23 @@ fixo de pixels antes de observar as resoluções reais.
 - Sem alteração de esquema, dependências ou outras regras financeiras.
   Desenvolvido na branch `feat/annual-category-drilldown` e integrado à `main`
   após autorização do usuário.
+
+### Refinamento confirmado — linhas de séries
+
+- Na sublista da categoria, agrupar em uma linha as ocorrências da mesma série
+  explícita de lançamentos ou contas a pagar, mantendo os valores alinhados
+  aos meses. O vínculo deve vir da consulta dos itens; descrições iguais não
+  bastam para identificar uma série. Se a descrição mudar dentro da série,
+  preservar linhas distintas para não esconder a alteração.
+- Parcelas de cartão e registros sem série permanecem individuais. Se duas
+  ocorrências da mesma série ocuparem o mesmo mês (por exemplo, contas
+  quitadas juntas), somar os valores na célula e indicar a quantidade.
+- Manter intactos os totais, os critérios de mês e o filtro; não alterar
+  esquema de dados. Validar séries distintas com mesmo nome, valores variáveis,
+  meses filtrados, colisões mensais e avulsos repetidos.
+- Implementado na branch `feat/annual-series-rows`. Após a atualização da
+  `main` com a correção de testes sensíveis ao fuso, passaram 105 testes do
+  backend e 132 do frontend; o build passou com avisos de orçamento de bundle.
+  No navegador com API simulada, conferidos alinhamento mensal, soma/quantidade
+  de ocorrências no mesmo mês e filtro de abril. O backend real não foi usado
+  nessa conferência visual.

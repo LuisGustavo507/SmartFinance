@@ -97,11 +97,18 @@
                       <button type="button" (click)="loadItems(row.categoryId)">Tentar novamente</button>
                     </td></tr>
                   } @else {
-                    @for (item of visibleItems(); track item.source + '-' + item.id) {
+                    @for (item of visibleItems(); track item.key) {
                       <tr class="detail-row">
                         <th scope="row">{{ item.description }}</th>
                         @for (month of visibleMonths(); track month.index) {
-                          <td>{{ item.month === month.index + 1 ? money(item.amount) : '' }}</td>
+                          <td>
+                            @if (item.amounts[month.index] !== null) {
+                              {{ money(item.amounts[month.index]!) }}
+                              @if (item.counts[month.index] > 1) {
+                                <span class="detail-count" [attr.aria-label]="item.counts[month.index] + ' ocorrências'">({{ item.counts[month.index] }}x)</span>
+                              }
+                            }
+                          </td>
                         }
                       </tr>
                     } @empty {
@@ -164,11 +171,18 @@
                       <button type="button" (click)="loadItems(row.categoryId)">Tentar novamente</button>
                     </td></tr>
                   } @else {
-                    @for (item of visibleItems(); track item.source + '-' + item.id) {
+                    @for (item of visibleItems(); track item.key) {
                       <tr class="detail-row">
                         <th scope="row">{{ item.description }}</th>
                         @for (month of visibleMonths(); track month.index) {
-                          <td>{{ item.month === month.index + 1 ? money(item.amount) : '' }}</td>
+                          <td>
+                            @if (item.amounts[month.index] !== null) {
+                              {{ money(item.amounts[month.index]!) }}
+                              @if (item.counts[month.index] > 1) {
+                                <span class="detail-count" [attr.aria-label]="item.counts[month.index] + ' ocorrências'">({{ item.counts[month.index] }}x)</span>
+                              }
+                            }
+                          </td>
                         }
                       </tr>
                     } @empty {

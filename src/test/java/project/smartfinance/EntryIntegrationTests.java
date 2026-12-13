@@ -212,6 +212,60 @@ class EntryIntegrationTests {
     }
 
     @Test
+    void annualItemsExposeOnlyExplicitSeriesLinksWithoutChangingMonthlyAmounts() throws Exception {
+        Cookie csrf = csrf();
+        register(csrf, "annual-series-links@example.test");
+        Cookie owner = login(csrf, "annual-series-links@example.test");
+        int wallet = wallet(csrf, owner, "Carteira de séries");
+        int expense = category(csrf, owner, "Contas de casa", "DESPESA");
+        int year = java.time.LocalDate.now().getYear() + 1;
+        MvcResult created = mvc.perform(post("/api/entries/series").cookie(csrf, owner)
+                        .header("X-XSRF-TOKEN", csrf.getValue())
+                        .contentType("application/json").content("""
+                                {"walletId":%d,"categoryId":%d,"description":"Luz",
+                                 "amount":25,"firstExpectedOn":"%d-01-10",
+                                 "totalOccurrences":2,"necessity":"NECESSARIA"}
+                                """.formatted(wallet, expense, year)))
+                .andExpect(status().isCreated()).andReturn();
+        int entrySeriesId = com.jayway.jsonpath.JsonPath.read(
+                created.getResponse().getContentAsString(), "$[0].seriesId");
+        MvcResult payables = mvc.perform(post("/api/payables/series").cookie(csrf, owner)
+                        .header("X-XSRF-TOKEN", csrf.getValue())
+                        .contentType("application/json").content("""
+                                {"categoryId":%d,"description":"Aluguel","amount":30,
+                                 "dueOn":"%d-01-15","totalOccurrences":2,
+                                 "necessity":"NECESSARIA"}
+                                """.formatted(expense, year)))
+                .andExpect(status().isCreated()).andReturn();
+        int payableSeriesId = com.jayway.jsonpath.JsonPath.read(
+                payables.getResponse().getContentAsString(), "$[0].seriesId");
+        mvc.perform(post("/api/entries/planned").cookie(csrf, owner)
+                        .header("X-XSRF-TOKEN", csrf.getValue())
+                        .contentType("application/json").content("""
+                                {"walletId":%d,"categoryId":%d,"description":"Luz",
+                                 "amount":10,"expectedOn":"%d-01-20",
+                                 "necessity":"NEUTRA"}
+                                """.formatted(wallet, expense, year)))
+                .andExpect(status().isCreated());
+
+        mvc.perform(get("/api/annual-overview/categories/{categoryId}/items", expense)
+                        .param("year", String.valueOf(year)).cookie(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(5))
+                .andExpect(jsonPath("$[0].source").value("CONTA_PAGAR"))
+                .andExpect(jsonPath("$[0].seriesId").value(payableSeriesId))
+                .andExpect(jsonPath("$[1].source").value("LANCAMENTO"))
+                .andExpect(jsonPath("$[1].seriesId").value(entrySeriesId))
+                .andExpect(jsonPath("$[2].seriesId").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$[3].seriesId").value(payableSeriesId))
+                .andExpect(jsonPath("$[4].seriesId").value(entrySeriesId));
+        mvc.perform(get("/api/annual-overview").param("year", String.valueOf(year))
+                        .cookie(owner))
+                .andExpect(jsonPath("$.expenseTotals[0]").value(65))
+                .andExpect(jsonPath("$.expenseTotals[1]").value(55));
+    }
+
+    @Test
     void groupsTheMonthByCategoryAndNatureReconcilingWithTheTotals() throws Exception {
         Cookie csrf = csrf();
         register(csrf, "entry-category-totals@example.test");
