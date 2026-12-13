@@ -2,15 +2,13 @@
   <div>
     <p class="eyebrow">Crédito</p>
     <h1>Faturas</h1>
-    <p class="page-subtitle">Consulte os gastos de um cartão em cada mês de referência.</p>
+    <p class="page-subtitle">Consulte os gastos de um cartão em cada mês.</p>
   </div>
-  <p-button routerLink="/lancamentos" [queryParams]="{ novo: 'cartao' }"
-            label="Registrar compra" icon="pi pi-plus" />
 </header>
 
-<div class="filters statement-filters">
-  <div>
-    <label for="statement-card">Cartão</label>
+<div class="statement-filters">
+  <div class="statement-card-filter">
+    <label class="sr-only" for="statement-card">Cartão</label>
     <select id="statement-card" name="statement-card"
             [(ngModel)]="store.statementCardId" (ngModelChange)="cardChanged()">
       <option [ngValue]="null">Selecione um cartão</option>
@@ -19,11 +17,13 @@
       }
     </select>
   </div>
-  <div>
-    <label for="statement-month">Mês de referência</label>
-    <app-month-navigation inputId="statement-month" [month]="store.statementMonth"
+  <div class="statement-month-filter">
+    <label class="sr-only" for="statement-month">Mês da fatura</label>
+    <app-month-navigation inputId="statement-month" [month]="store.statementMonth" [showLabel]="false"
                           (monthChange)="changeMonth($event)" />
   </div>
+  <p-button routerLink="/lancamentos" [queryParams]="{ novo: 'cartao' }"
+            label="Registrar compra" icon="pi pi-plus" />
 </div>
 
 @if (store.cardsLoading()) {
@@ -41,21 +41,30 @@
 } @else if (store.statementCardId === null) {
   <p-card><p class="empty">Selecione um cartão para consultar a fatura do mês.</p></p-card>
 } @else if (selectedStatement(); as statement) {
-  <p-card [header]="'Fatura de ' + store.cardLabel(statement.cardId)">
+  <p-card class="statement-card-host" styleClass="statement-card">
     <div class="statement-overview">
-      <p class="statement-period">
-        {{ monthLabel(store.statementMonth) }} ·
-        <span class="badge" [class.inactive]="statement.status !== 'ABERTA'">
-          {{ statusLabel(statement.status) }}
-        </span>
-      </p>
+      <div>
+        <strong>Fatura de {{ store.cardLabel(statement.cardId) }}</strong>
+        @if (institutionName(statement.cardId); as institution) {
+          <span class="statement-institution muted">· {{ institution }}</span>
+        }
+        <p class="statement-period">
+          {{ monthLabel(store.statementMonth) }} ·
+          <span class="badge" [class.inactive]="statement.status !== 'ABERTA'">
+            {{ statusLabel(statement.status) }}
+          </span>
+        </p>
+      </div>
       <p class="statement-total">
         <span>Total de gastos da fatura</span>
         <strong>{{ money(statement.totalAmount) }}</strong>
       </p>
     </div>
 
-    <section aria-label="Gastos da fatura">
+    <div class="statement-scroll scroll-area" tabindex="0" aria-label="Conteúdo da fatura"
+         (scroll)="closeContextMenu(false)">
+      @if (purchaseLoading()) { <p role="status">Carregando compra...</p> }
+      <section aria-label="Gastos da fatura">
       <h2 class="statement-heading">
         {{ statement.status === 'PROJETADA' || statement.status === 'ABERTA' ?
           'Gastos previstos' : 'Gastos da fatura' }}
@@ -63,14 +72,16 @@
       @if (activeInstallments(statement).length === 0) {
         <p class="empty">Nenhum gasto ativo nesta fatura.</p>
       } @else {
-        <ul class="simple-list statement-list scroll-area statement-installments"
-            tabindex="0" aria-label="Gastos ativos da fatura">
+        <ul class="simple-list statement-list statement-installments"
+            aria-label="Gastos ativos da fatura">
           @for (installment of activeInstallments(statement); track installment.id) {
-            <li>
+            <li class="statement-row">
               <button type="button" class="statement-row-trigger" [disabled]="store.busy()"
                       [attr.aria-label]="'Detalhes da parcela: ' +
                         (installment.description || 'Sem descrição') + ', ' + money(installment.amount)"
-                      (click)="openInstallment(installment)">
+                       (click)="openInstallment(installment, $event.currentTarget)"
+                       (contextmenu)="openContextMenu($event, installment, $any($event.currentTarget))"
+                       (keydown)="rowKeydown($event, installment, $any($event.currentTarget))">
                 <span class="list-date">{{ installment.number }}ª</span>
                 <span class="list-main">
                   {{ installment.description || 'Sem descrição' }}
@@ -82,27 +93,20 @@
                 <strong class="list-amount">{{ money(installment.amount) }}</strong>
                 <i class="pi pi-chevron-right statement-row-chevron" aria-hidden="true"></i>
               </button>
+              <button type="button" class="statement-actions-trigger" [disabled]="store.busy()"
+                      [attr.aria-label]="'Ações da compra: ' + (installment.description || 'Sem descrição')"
+                      aria-haspopup="menu"
+                      [attr.aria-expanded]="contextMenu()?.installment?.id === installment.id"
+                      (click)="openActions($event, installment, $any($event.currentTarget))">
+                <i class="pi pi-bars" aria-hidden="true"></i>
+              </button>
             </li>
           }
         </ul>
       }
-    </section>
+      </section>
 
-    <p class="muted">
-      Fechamento em {{ shortDate(statement.closingDate) }} ·
-      vencimento em {{ shortDate(statement.dueDate) }}
-      @if (statement.status === 'ABERTA' || statement.status === 'PROJETADA') {
-        · créditos previstos {{ money(statement.projectedCredits) }}
-        · líquido previsto {{ money(statement.totalAmount - statement.projectedCredits) }}
-      } @else {
-        · créditos aplicados {{ money(statement.appliedCredits) }}
-      }
-      @if (statement.closedAmount !== null) {
-        · líquido {{ money(statement.closedAmount) }}
-      }
-    </p>
-
-    @if (historicalInstallments(statement).length > 0) {
+      @if (historicalInstallments(statement).length > 0) {
       <section aria-label="Itens cancelados e estornados" class="statement-history">
         <h2 class="statement-heading">Itens cancelados e estornados</h2>
         <p class="muted">
@@ -110,7 +114,7 @@
           fechamento permanecem no total bruto e geram crédito para faturas futuras.
         </p>
         <ul id="statement-history" class="simple-list statement-list"
-            tabindex="0" aria-label="Lista de itens cancelados e estornados">
+             aria-label="Lista de itens cancelados e estornados">
           @for (installment of historicalInstallments(statement); track installment.id) {
             <li>
               <button type="button" class="statement-row-trigger" [disabled]="store.busy()"
@@ -129,9 +133,9 @@
           }
         </ul>
       </section>
-    }
+      }
 
-    @if (statement.status === 'FECHADA' || statement.status === 'ATRASADA') {
+      @if (statement.status === 'FECHADA' || statement.status === 'ATRASADA') {
       <p class="muted">Valor a pagar: {{ money(statement.closedAmount ?? statement.totalAmount) }}</p>
       @if (store.paymentStatementId === statement.id) {
         <form (ngSubmit)="store.payStatement()" class="form">
@@ -157,7 +161,7 @@
         <p-button label="Pagar fatura" severity="secondary" [outlined]="true"
                   [disabled]="store.busy()" (onClick)="store.paymentStatementId = statement.id" />
       }
-    } @else if (statement.status === 'PAGA') {
+      } @else if (statement.status === 'PAGA') {
       <p class="muted">
         @if (statement.paidOn) {
           Paga em {{ shortDate(statement.paidOn) }} · {{ money(statement.paidAmount) }}
@@ -165,71 +169,117 @@
           Quitada sem cobrança.
         }
       </p>
-    }
+      }
+      @if (selectedCardCredits().length > 0) {
+      <section aria-label="Créditos de estorno gerados neste mês" class="statement-history">
+        <h2 class="statement-heading">Créditos de estorno gerados neste mês</h2>
+        <ul class="simple-list">
+          @for (credit of selectedCardCredits(); track credit.id) {
+            <li>
+              <span class="list-main">Compra #{{ credit.purchaseId }}</span>
+              <span class="list-amount">
+                {{ money(credit.originalAmount) }} gerados ·
+                {{ money(credit.availableAmount) }} disponíveis
+              </span>
+            </li>
+          }
+        </ul>
+      </section>
+      }
+    </div>
   </p-card>
 } @else {
-  <p-card>
-    <p class="empty">Nenhuma fatura para {{ store.cardLabel(store.statementCardId) }}
-      em {{ monthLabel(store.statementMonth) }}.</p>
-    <a routerLink="/lancamentos" [queryParams]="{ novo: 'cartao' }">Registrar uma compra</a>
+  <p-card class="statement-card-host" styleClass="statement-card">
+    <div class="statement-scroll scroll-area" tabindex="0" aria-label="Conteúdo da fatura">
+      <p class="empty">Nenhuma fatura para {{ store.cardLabel(store.statementCardId) }}
+        em {{ monthLabel(store.statementMonth) }}.</p>
+      <a routerLink="/lancamentos" [queryParams]="{ novo: 'cartao' }">Registrar uma compra</a>
+      @if (selectedCardCredits().length > 0) {
+        <section aria-label="Créditos de estorno gerados neste mês" class="statement-history">
+          <h2 class="statement-heading">Créditos de estorno gerados neste mês</h2>
+          <ul class="simple-list">
+            @for (credit of selectedCardCredits(); track credit.id) {
+              <li>
+                <span class="list-main">Compra #{{ credit.purchaseId }}</span>
+                <span class="list-amount">
+                  {{ money(credit.originalAmount) }} gerados ·
+                  {{ money(credit.availableAmount) }} disponíveis
+                </span>
+              </li>
+            }
+          </ul>
+        </section>
+      }
+    </div>
   </p-card>
 }
 
-<app-maintenance-dialog #details dialogTitle="Detalhes da parcela" maxWidth="32rem"
-                        fallbackFocusSelector="#statement-history"
-                        [visible]="selectedInstallment !== null"
-                        [hasUnsavedChanges]="entityDirty" [busy]="store.busy()"
-                        (closeRequested)="closeInstallment()">
-  @if (selectedInstallment; as installment) {
-    <div class="installment-details">
-      <strong>{{ installment.description || 'Sem descrição' }}</strong>
-      <span class="muted">{{ installment.number }}ª parcela · {{ installment.categoryName }}</span>
-      <strong class="list-amount">{{ money(installment.amount) }}</strong>
-      @if (installment.status !== 'ATIVA') {
-        <span class="badge inactive">
-          {{ installment.status === 'CANCELADA' ? 'Cancelada' : 'Estornada' }}
-        </span>
-      }
-    </div>
-    @if (store.error()) { <p class="alert" role="alert">{{ store.error() }}</p> }
-    <form (ngSubmit)="saveEntity()" class="form">
-      <label for="statement-entity">Entidade da compra</label>
-      <select id="statement-entity" name="statement-entity"
-              [(ngModel)]="store.purchaseEntitySelection">
-        <option [ngValue]="null">Sem entidade</option>
-        @for (entity of entityChoices(installment); track entity.id) {
-          <option [ngValue]="entity.id">{{ entity.name }}{{ entity.active ? '' : ' (inativa)' }}</option>
+<app-maintenance-dialog #purchaseEdit dialogTitle="Detalhes da compra no cartão" maxWidth="36rem"
+                         fallbackFocusSelector=".statement-row-trigger"
+                         [visible]="editingPurchase() !== null"
+                         [hasUnsavedChanges]="purchaseDirty" [busy]="store.busy()"
+                         (closeRequested)="closePurchase()">
+  @if (editingPurchase(); as purchase) {
+    <p class="muted">
+      {{ shortDate(purchase.purchasedOn) }} · {{ store.cardLabel(purchase.cardId) }} ·
+      {{ money(purchase.totalAmount) }} · {{ purchase.installmentCount }}
+      {{ purchase.installmentCount === 1 ? 'parcela' : 'parcelas' }}.
+      Valor, data, cartão e parcelas não podem ser alterados. Para corrigir esses dados, estorne a compra em Faturas.
+    </p>
+    @if (!purchaseEditable(purchase)) {
+      <p class="entry-warning" role="status">
+        {{ purchase.status !== 'ATIVA'
+          ? 'Esta compra foi estornada ou cancelada. Somente a entidade pode ser corrigida.'
+          : 'Uma fatura desta compra já foi encerrada. Somente a entidade pode ser corrigida.' }}
+      </p>
+    }
+    <form (ngSubmit)="savePurchase()" class="form">
+      <label for="purchase-edit-category">Categoria</label>
+      <select id="purchase-edit-category" name="purchase-edit-category"
+              [(ngModel)]="purchaseCategoryId" [disabled]="!purchaseEditable(purchase) || store.busy()" required>
+        @for (category of store.categories(); track category.id) {
+          @if (category.kind === 'DESPESA' && (category.active || category.id === purchase.categoryId)) {
+            <option [ngValue]="category.id">{{ category.name }}{{ category.active ? '' : ' (inativa)' }}</option>
+          }
         }
       </select>
+      <label for="purchase-edit-necessity">Necessidade</label>
+      <select id="purchase-edit-necessity" name="purchase-edit-necessity"
+              [(ngModel)]="purchaseNecessity" [disabled]="!purchaseEditable(purchase) || store.busy()" required>
+        <option value="NECESSARIA">Necessária</option>
+        <option value="NEUTRA">Neutra</option>
+        <option value="FUTIL">Fútil</option>
+      </select>
+      <label for="purchase-edit-description">Descrição (opcional)</label>
+      <input pInputText id="purchase-edit-description" name="purchase-edit-description"
+             [(ngModel)]="purchaseDescription" [disabled]="!purchaseEditable(purchase) || store.busy()"
+             maxlength="255" />
+      <label for="purchase-edit-entity">Entidade (opcional)</label>
+      <select id="purchase-edit-entity" name="purchase-edit-entity"
+              [(ngModel)]="purchaseEntityId" [disabled]="store.busy()">
+        <option [ngValue]="null">Sem entidade</option>
+        @for (entity of store.counterparties(); track entity.id) {
+          @if (entity.active || entity.id === purchase.entityId) {
+            <option [ngValue]="entity.id">{{ entity.name }}{{ entity.active ? '' : ' (inativa)' }}</option>
+          }
+        }
+      </select>
+      @if (store.error()) { <p class="alert" role="alert">{{ store.error() }}</p> }
       <div class="form-actions">
         <p-button type="button" label="Fechar" severity="secondary" [text]="true"
-                  (onClick)="details.requestClose()" />
-        <p-button type="submit" label="Salvar entidade" [loading]="store.busy()"
-                  [disabled]="store.busy() || !entityDirty()" />
+                   [disabled]="store.busy()" (onClick)="purchaseEdit.requestClose()" />
+        <p-button type="submit" label="Salvar alterações" [loading]="store.busy()"
+                   [disabled]="store.busy() || !purchaseDirty() ||
+                     (!purchaseEditable(purchase) && purchaseEntityId === purchase.entityId)" />
       </div>
     </form>
-    @if (installment.status === 'ATIVA') {
-      <div class="record-operations">
-        <p-button label="Estornar compra inteira" severity="danger" [outlined]="true"
-                  [disabled]="store.busy()" (onClick)="reversePurchase()" />
-      </div>
-    }
   }
 </app-maintenance-dialog>
 
-@if (!store.cardsLoading() && !store.cardsLoadFailed() &&
-     store.statementCardId !== null && selectedCardCredits().length > 0) {
-  <p-card header="Créditos de estorno gerados neste mês" class="statement-credits">
-    <ul class="simple-list">
-      @for (credit of selectedCardCredits(); track credit.id) {
-        <li>
-          <span class="list-main">Compra #{{ credit.purchaseId }}</span>
-          <span class="list-amount">
-            {{ money(credit.originalAmount) }} gerados ·
-            {{ money(credit.availableAmount) }} disponíveis
-          </span>
-        </li>
-      }
-    </ul>
-  </p-card>
+@if (contextMenu(); as menu) {
+  <div class="statement-context-menu" role="menu" aria-label="Ações da compra"
+       [style.left.px]="menu.x" [style.top.px]="menu.y" (keydown)="menuKeydown($event)">
+    <button type="button" role="menuitem" class="danger"
+            (click)="reversePurchase(menu.installment)">Estornar compra inteira</button>
+  </div>
 }

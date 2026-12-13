@@ -4,7 +4,9 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter, Router, RouterLink } from '@angular/router';
 import { By } from '@angular/platform-browser';
 import { vi } from 'vitest';
-import { CardStatement } from './api';
+import { of } from 'rxjs';
+import { Api, CardPurchase, CardStatement } from './api';
+import { ActionConfirmation } from './action-confirmation';
 import { FinanceStore } from './finance-store';
 import { StatementsPage } from './pages/statements-page';
 
@@ -27,6 +29,11 @@ const statement: CardStatement = {
   closingDate: '2026-11-28', dueDate: '2026-12-05', status: 'ABERTA',
   totalAmount: 50, appliedCredits: 0, projectedCredits: 5,
   closedAmount: null, paidAmount: 0, paidOn: null, installments: [installment]
+};
+const purchase: CardPurchase = {
+  id: 7, ownerUserId: 1, cardId: 3, categoryId: 5, entityId: null,
+  description: 'Compra Gold', totalAmount: 50, purchasedOn: '2026-11-20',
+  installmentCount: 1, necessity: 'NEUTRA', status: 'ATIVA', installments: [installment]
 };
 
 describe('StatementsPage', () => {
@@ -69,14 +76,19 @@ describe('StatementsPage', () => {
     expect(page.textContent).toContain('Gastos previstos');
     expect(page.textContent).toContain('Total de gastos da fatura');
     const overview = page.querySelector('.statement-overview') as HTMLElement;
+    expect(overview.textContent).toContain('Banco Teste');
     const activeList = page.querySelector('.statement-installments') as HTMLElement;
+    const scroll = page.querySelector('.statement-scroll') as HTMLElement;
     expect(overview).not.toBeNull();
     expect(activeList).not.toBeNull();
     expect(overview.compareDocumentPosition(activeList) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(overview.textContent).toMatch(/R\$\s50,00/);
-    expect(activeList.tabIndex).toBe(0);
+    expect(scroll.tabIndex).toBe(0);
     expect(page.textContent).toMatch(/R\$\s50,00/);
-    expect(page.textContent).toContain('líquido previsto');
+    expect(page.textContent).not.toContain('líquido previsto');
+    expect(page.textContent).not.toContain('Fechamento em');
+    expect(page.textContent).not.toContain('Mês de referência');
+    expect(page.querySelector('.statement-card .statement-scroll')).not.toBeNull();
     expect(page.textContent).not.toContain('Compra Prata');
     expect(page.textContent).not.toContain('Compra Novembro');
     expect(page.textContent).toContain('Compra #7');
@@ -85,8 +97,12 @@ describe('StatementsPage', () => {
     expect(page.textContent).toContain('Cartão Prata (inativo)');
   });
 
-  it('separates canceled and reversed items without hiding their history', () => {
+  it('separates canceled and reversed items without hiding their history', async () => {
     const store = TestBed.inject(FinanceStore);
+    vi.spyOn(TestBed.inject(Api), 'cardPurchase').mockReturnValue(of({
+      ...purchase, status: 'ESTORNADA',
+      installments: [{ ...installment, status: 'ESTORNADA', statementStatus: 'FECHADA' }]
+    }));
     vi.spyOn(store, 'loadCards').mockResolvedValue(undefined);
     store.cards.set(cards);
     store.statementCardId = 3;
@@ -113,14 +129,17 @@ describe('StatementsPage', () => {
     expect(page.textContent).toContain('Valor a pagar');
     const historicalButton = history.querySelector('button.statement-row-trigger') as HTMLButtonElement;
     historicalButton.click();
+    await fixture.whenStable();
     fixture.detectChanges();
     const dialog = document.querySelector('.p-dialog') as HTMLElement;
-    expect(dialog.textContent).toContain('Entidade da compra');
+    expect(dialog.textContent).toContain('Entidade (opcional)');
+    expect((dialog.querySelector('#purchase-edit-category') as HTMLSelectElement).disabled).toBe(true);
     expect(dialog.textContent).not.toContain('Estornar compra inteira');
   });
 
-  it('opens installment details from a single accessible row and reverses the purchase id', async () => {
+  it('opens the purchase editor and reverses the whole purchase from its context menu', async () => {
     const store = TestBed.inject(FinanceStore);
+    vi.spyOn(TestBed.inject(Api), 'cardPurchase').mockReturnValue(of(purchase));
     vi.spyOn(store, 'loadCards').mockResolvedValue(undefined);
     const reverse = vi.spyOn(store, 'reverseCardPurchase').mockResolvedValue(undefined);
     store.cards.set(cards);
@@ -132,23 +151,33 @@ describe('StatementsPage', () => {
     const page = fixture.nativeElement as HTMLElement;
     const row = page.querySelector('.statement-installments li') as HTMLElement;
     const trigger = row.querySelector('button.statement-row-trigger') as HTMLButtonElement;
-    expect(row.querySelectorAll('button')).toHaveLength(1);
+    expect(row.querySelectorAll('button')).toHaveLength(2);
     expect(trigger.getAttribute('aria-label')).toContain('R$');
     trigger.click();
+    await fixture.whenStable();
     fixture.detectChanges();
-    expect(store.editingPurchaseEntityId).toBe(7);
     const dialog = document.querySelector('.p-dialog') as HTMLElement;
-    expect(dialog.textContent).toContain('Compra Gold');
-    expect(dialog.textContent).toContain('Entidade da compra');
-    const reverseButton = [...dialog.querySelectorAll<HTMLButtonElement>('button')]
-      .find(button => button.textContent?.trim() === 'Estornar compra inteira')!;
-    reverseButton.click();
+    expect(dialog.textContent).toContain('Cartão Gold');
+    expect((dialog.querySelector('#purchase-edit-description') as HTMLInputElement).value).toBe('Compra Gold');
+    expect(dialog.textContent).toContain('Categoria');
+    expect(dialog.textContent).toContain('Necessidade');
+    expect(dialog.textContent).toContain('Descrição (opcional)');
+    expect(dialog.textContent).not.toContain('Estornar compra inteira');
+    fixture.componentInstance.closePurchase();
+    trigger.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 20, clientY: 20 }));
+    fixture.detectChanges();
+    const menu = page.querySelector('.statement-context-menu') as HTMLElement;
+    expect(menu.getAttribute('role')).toBe('menu');
+    menu.querySelector('button')!.click();
     await fixture.whenStable();
     expect(reverse).toHaveBeenCalledWith(7);
   });
 
   it('keeps an inactive entity visible when reviewing a linked purchase', async () => {
     const store = TestBed.inject(FinanceStore);
+    vi.spyOn(TestBed.inject(Api), 'cardPurchase').mockReturnValue(of({
+      ...purchase, entityId: 9, installments: [{ ...installment, entityId: 9, entityName: 'Fornecedor antigo' }]
+    }));
     vi.spyOn(store, 'loadCards').mockResolvedValue(undefined);
     store.cards.set(cards);
     store.statementCardId = 3;
@@ -163,12 +192,91 @@ describe('StatementsPage', () => {
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
 
-    const select = document.querySelector('#statement-entity') as HTMLSelectElement;
+    const select = document.querySelector('#purchase-edit-entity') as HTMLSelectElement;
     expect([...select.options].map(option => option.textContent)).toEqual([
       'Sem entidade', 'Fornecedor antigo (inativa)'
     ]);
     expect(select.selectedIndex).toBe(1);
+  });
+
+  it('saves all editable purchase metadata without changing financial values', async () => {
+    const store = TestBed.inject(FinanceStore);
+    const api = TestBed.inject(Api);
+    vi.spyOn(store, 'loadCards').mockResolvedValue(undefined);
+    vi.spyOn(api, 'csrf').mockReturnValue(of(undefined));
+    const update = vi.spyOn(api, 'updateCardPurchase').mockReturnValue(of(purchase));
+    vi.spyOn(TestBed.inject(ActionConfirmation), 'ask').mockResolvedValue(true);
+    const fixture = TestBed.createComponent(StatementsPage);
+    fixture.detectChanges();
+    const page = fixture.componentInstance;
+    page.editingPurchase.set(purchase);
+    page.purchaseCategoryId = 6;
+    page.purchaseNecessity = 'FUTIL';
+    page.purchaseDescription = 'Compra corrigida';
+    page.purchaseEntityId = 9;
+
+    await page.savePurchase();
+
+    expect(update).toHaveBeenCalledWith(7, {
+      categoryId: 6, necessity: 'FUTIL', description: 'Compra corrigida', entityId: 9
+    });
+    expect(store.notice()).toBe('Compra atualizada.');
+    expect(page.editingPurchase()).toBeNull();
+  });
+
+  it('only saves the entity of a closed purchase', async () => {
+    const store = TestBed.inject(FinanceStore);
+    const api = TestBed.inject(Api);
+    vi.spyOn(store, 'loadCards').mockResolvedValue(undefined);
+    vi.spyOn(api, 'csrf').mockReturnValue(of(undefined));
+    const details = vi.spyOn(api, 'updateCardPurchase');
+    const entity = vi.spyOn(api, 'updateCardPurchaseEntity').mockReturnValue(of(purchase));
+    vi.spyOn(TestBed.inject(ActionConfirmation), 'ask').mockResolvedValue(true);
+    const fixture = TestBed.createComponent(StatementsPage);
+    fixture.detectChanges();
+    const page = fixture.componentInstance;
+    page.editingPurchase.set({
+      ...purchase, installments: [{ ...installment, statementStatus: 'FECHADA' }]
+    });
+    page.purchaseCategoryId = purchase.categoryId;
+    page.purchaseNecessity = purchase.necessity;
+    page.purchaseDescription = purchase.description;
+    page.purchaseEntityId = 9;
+
+    await page.savePurchase();
+
+    expect(entity).toHaveBeenCalledWith(7, 9);
+    expect(details).not.toHaveBeenCalled();
+  });
+
+  it('opens the contextual reversal action with the keyboard and keeps history read-only', () => {
+    const store = TestBed.inject(FinanceStore);
+    vi.spyOn(store, 'loadCards').mockResolvedValue(undefined);
+    store.cards.set(cards);
+    store.statementCardId = 3;
+    store.statementMonth = '2026-12';
+    store.cardStatements.set([{ ...statement, installments: [
+      installment, { ...installment, id: 12, status: 'CANCELADA' }
+    ] }]);
+    const fixture = TestBed.createComponent(StatementsPage);
+    fixture.detectChanges();
+    const page = fixture.nativeElement as HTMLElement;
+    const active = page.querySelector('.statement-installments .statement-row-trigger')!;
+    active.dispatchEvent(new KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true }));
+    fixture.detectChanges();
+    expect(page.querySelector('.statement-context-menu [role="menuitem"]')?.textContent)
+      .toContain('Estornar compra inteira');
+    page.querySelector('.statement-context-menu')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(page.querySelector('.statement-context-menu')).toBeNull();
+    const history = page.querySelector('.statement-history .statement-row-trigger')!;
+    history.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
+    fixture.detectChanges();
+    expect(page.querySelector('.statement-context-menu')).toBeNull();
   });
 
   it('keeps payment available for a closed statement', () => {
@@ -226,6 +334,24 @@ describe('StatementsPage', () => {
     expect(page.textContent).toContain('Cadastrar cartão');
   });
 
+  it('keeps reversal credits visible even when the selected month has no statement', () => {
+    const store = TestBed.inject(FinanceStore);
+    vi.spyOn(store, 'loadCards').mockResolvedValue(undefined);
+    store.cards.set(cards);
+    store.statementCardId = 3;
+    store.statementMonth = '2026-12';
+    store.cardStatements.set([]);
+    store.cardCredits.set([
+      { id: 1, purchaseId: 7, cardId: 3, originalAmount: 8,
+        availableAmount: 8, createdAt: '2026-12-01T00:00:00Z' }
+    ]);
+    const fixture = TestBed.createComponent(StatementsPage);
+    fixture.detectChanges();
+    const page = fixture.nativeElement as HTMLElement;
+    expect(page.textContent).toContain('Nenhuma fatura');
+    expect(page.querySelector('.statement-scroll')?.textContent).toContain('Compra #7');
+  });
+
   it('clears hidden edit and payment forms when switching card or month', () => {
     const store = TestBed.inject(FinanceStore);
     const reload = vi.spyOn(store, 'loadCards').mockResolvedValue(undefined);
@@ -234,10 +360,10 @@ describe('StatementsPage', () => {
     fixture.detectChanges();
 
     store.paymentStatementId = 21;
-    store.editingPurchaseEntityId = 7;
+    fixture.componentInstance.editingPurchase.set(purchase);
     fixture.componentInstance.cardChanged();
     expect(store.paymentStatementId).toBeNull();
-    expect(store.editingPurchaseEntityId).toBeNull();
+    expect(fixture.componentInstance.editingPurchase()).toBeNull();
 
     store.paymentStatementId = 21;
     fixture.componentInstance.loadStatements();

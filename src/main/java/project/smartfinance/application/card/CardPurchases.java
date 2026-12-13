@@ -125,6 +125,13 @@ public class CardPurchases {
     }
 
     @Transactional(readOnly = true)
+    public CardPurchase get(int ownerUserId, int purchaseId) {
+        CardPurchase purchase = store.findPurchase(ownerUserId, purchaseId);
+        if (purchase == null) throw new CardReferenceNotFoundException();
+        return purchase;
+    }
+
+    @Transactional(readOnly = true)
     public List<CardPurchase> list(int ownerUserId, YearMonth month) {
         return store.listPurchases(ownerUserId, month);
     }

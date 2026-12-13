@@ -72,6 +72,11 @@ class CardPurchaseController {
         return purchases.recent(((RegisteredUser) authentication.getPrincipal()).id());
     }
 
+    @GetMapping("/{id}")
+    CardPurchase get(@PathVariable int id, Authentication authentication) {
+        return purchases.get(((RegisteredUser) authentication.getPrincipal()).id(), id);
+    }
+
     @PutMapping("/{id}")
     CardPurchase update(@PathVariable int id, @Valid @RequestBody UpdatePurchaseRequest request,
             Authentication authentication) {

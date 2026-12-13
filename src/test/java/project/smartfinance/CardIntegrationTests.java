@@ -81,6 +81,14 @@ class CardIntegrationTests {
         int purchaseId = id(mvc.perform(purchase(csrf, owner, cardId, original,
                 "Compra antiga", "60.00", date, 2, null, "NECESSARIA"))
                 .andExpect(status().isCreated()).andReturn());
+        mvc.perform(get("/api/card-purchases/{id}", purchaseId).cookie(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.necessity").value("NECESSARIA"))
+                .andExpect(jsonPath("$.installments.length()").value(2));
+        mvc.perform(get("/api/card-purchases/{id}", purchaseId).cookie(other))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/api/card-purchases/{id}", -1).cookie(owner))
+                .andExpect(status().isNotFound());
         String month = YearMonth.from(date).toString();
         String invoiceMonth = YearMonth.from(dueDate(28, 5, closingAfter(28, date))).toString();
         mvc.perform(get("/api/card-purchases").param("month", month).cookie(owner))

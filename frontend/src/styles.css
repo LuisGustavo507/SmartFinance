@@ -48,6 +48,13 @@ button, input, select, textarea { font: inherit; }
 .payables-card .p-card-title,
 .cards-card .p-card-title { width: 100%; }
 .p-card .p-card-body { padding: 1.15rem 1.25rem; }
+.statement-card, .statement-card .p-card-body, .statement-card .p-card-content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.statement-card .statement-scroll { flex: 1; overflow-y: auto; }
 
 /* Page building blocks shared by routed pages. */
 .page-header {
