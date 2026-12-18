@@ -551,8 +551,12 @@ export class FinanceStore {
       this.entryWarning.set('Um lançamento que já ocorreu não pode ter data futura.');
       return false;
     }
-    if (this.entryMode !== 'realized' && this.entryDate <= today) {
+    if (this.entryMode === 'planned' && this.entryDate <= today) {
       this.entryWarning.set('Para uma previsão, escolha uma data futura.');
+      return false;
+    }
+    if (this.entryMode === 'series' && this.entryDate < today) {
+      this.entryWarning.set('A primeira data prevista não pode ser anterior a hoje.');
       return false;
     }
     if (this.entryMode === 'series' &&
@@ -627,11 +631,13 @@ export class FinanceStore {
   }
 
   onEntryModeChange(): void {
-    const today = new Date().toISOString().slice(0, 10);
-    if (this.entryMode !== 'realized' && this.entryDate <= today) {
-      const tomorrow = new Date();
+    const today = this.currentBusinessDate();
+    if (this.entryMode === 'planned' && this.entryDate <= today) {
+      const tomorrow = new Date(`${today}T12:00:00Z`);
       tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
       this.entryDate = tomorrow.toISOString().slice(0, 10);
+    } else if (this.entryMode === 'series' && this.entryDate < today) {
+      this.entryDate = today;
     }
   }
 

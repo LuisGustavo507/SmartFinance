@@ -74,8 +74,9 @@ class JpaEntryStore implements EntryStore {
     @Override
     public List<Entry> createSeries(int ownerUserId, int walletId, int categoryId,
             Kind kind, String description, BigDecimal amount,
-            List<LocalDate> expectedDates, OffsetDateTime createdAt,
-            Integer entityId, String entityName, Necessity necessity) {
+            List<LocalDate> expectedDates, LocalDate businessDate,
+            OffsetDateTime createdAt, Integer entityId, String entityName,
+            Necessity necessity) {
         int seriesId = ((Number) entityManager.createNativeQuery(
                 "SELECT nextval('lancamento_serie_id_seq')").getSingleResult()).intValue();
         List<Entry> result = new ArrayList<>(expectedDates.size());
@@ -91,7 +92,13 @@ class JpaEntryStore implements EntryStore {
             LocalDate expectedOn = expectedDates.get(index);
             entity.setDataPrevista(expectedOn);
             entity.setMesReferencia(expectedOn.withDayOfMonth(1));
-            entity.setStatus("PREVISTO");
+            if (!expectedOn.isAfter(businessDate)) {
+                entity.setDataOcorrencia(expectedOn);
+                entity.setStatus("EFETIVADO");
+                entity.setEfetivadoEm(createdAt);
+            } else {
+                entity.setStatus("PREVISTO");
+            }
             entity.setCriadoEm(createdAt);
             entity.setSerieId(seriesId);
             entity.setNumeroOcorrencia((short) (index + 1));

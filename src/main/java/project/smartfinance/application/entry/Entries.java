@@ -89,9 +89,11 @@ public class Entries {
             int totalOccurrences, Integer entityId, Necessity necessity,
             String newEntityName) {
         validateEntityChoice(entityId, newEntityName);
+        LocalDate today = LocalDate.now(clock);
         if (totalOccurrences < 1 || totalOccurrences > 120
-                || !firstExpectedOn.isAfter(LocalDate.now(clock))) {
-            throw new EntryValidationException("A série deve ser finita e começar no futuro.");
+                || firstExpectedOn.isBefore(today)) {
+            throw new EntryValidationException(
+                    "A série deve ser finita e começar a partir de hoje.");
         }
         References refs = validateReferences(ownerId, walletId, categoryId,
                 entityId, amount, firstExpectedOn);
@@ -111,7 +113,7 @@ public class Entries {
         Counterparty entity = entityForCreation(ownerId, entityId, newEntityName,
                 refs.counterparty());
         return store.createSeries(ownerId, walletId, categoryId, refs.category().kind(),
-                normalizeDescription(description), amount, dates, now(),
+                normalizeDescription(description), amount, dates, today, now(),
                 entity == null ? null : entity.id(),
                 entity == null ? null : entity.name(),
                 necessityForNew(refs.category().kind(), necessity));

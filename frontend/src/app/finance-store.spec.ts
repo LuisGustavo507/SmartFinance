@@ -492,6 +492,74 @@ describe('FinanceStore', () => {
     expect(store.selectedSeries()).toEqual([]);
   });
 
+  it('allows a finite series to start today and rejects dates before today', async () => {
+    const today = store.currentBusinessDate();
+    const wallet = { id: 3, ownerUserId: 1, name: 'Dinheiro', initialBalance: 100,
+      estimatedBalance: 100, initialBalanceDate: '2026-01-01', active: true,
+      type: 'CARTEIRA_DINHEIRO' as const, institutionName: null };
+    await authenticate({
+      wallets: [wallet],
+      categories: [{ id: 4, ownerUserId: 1, name: 'Aluguel', kind: 'DESPESA', active: true }],
+    });
+    store.entryMode = 'series';
+    store.entryWalletId = 3;
+    store.entryCategoryId = 4;
+    store.entryNecessity = 'NECESSARIA';
+    store.entryDescription = 'Aluguel';
+    store.entryAmount = 40;
+    store.seriesCount = 2;
+    const previous = new Date(`${today}T12:00:00Z`);
+    previous.setUTCDate(previous.getUTCDate() - 1);
+    store.entryDate = previous.toISOString().slice(0, 10);
+    await store.createEntry();
+    expect(store.entryWarning()).toContain('anterior a hoje');
+    http.expectNone('/api/auth/csrf');
+
+    store.entryDate = today;
+    const creation = store.createEntry();
+    http.expectOne('/api/auth/csrf').flush(null);
+    await Promise.resolve();
+    const post = http.expectOne('/api/entries/series');
+    expect(post.request.body.firstExpectedOn).toBe(today);
+    const nextMonthDate = new Date(`${today}T12:00:00Z`);
+    nextMonthDate.setUTCMonth(nextMonthDate.getUTCMonth() + 1);
+    const nextMonth = nextMonthDate.toISOString().slice(0, 10);
+    const series = [1, 2].map((number, index) => ({
+      id: number + 10, ownerUserId: 1, walletId: 3, categoryId: 4,
+      kind: 'DESPESA', entityId: null, entityName: null,
+      seriesId: 8, occurrenceNumber: number, totalOccurrences: 2,
+      necessity: 'NECESSARIA' as const,
+      description: 'Aluguel', amount: 40,
+      status: index === 0 ? 'EFETIVADO' : 'PREVISTO',
+      expectedOn: index === 0 ? today : nextMonth,
+      occurredOn: index === 0 ? today : null,
+      referenceMonth: index === 0 ? `${today.slice(0, 7)}-01` : `${nextMonth.slice(0, 7)}-01`,
+      createdAt: '2026-11-15T10:00:00Z',
+      effectiveAt: index === 0 ? '2026-11-15T10:00:00Z' : null
+    }));
+    post.flush(series);
+    await Promise.resolve();
+    http.expectOne('/api/wallets').flush([{ ...wallet, estimatedBalance: 60 }]);
+    http.expectOne(request => request.url === '/api/entries' &&
+      request.params.get('month') === today.slice(0, 7)).flush([series[0]]);
+    http.expectOne(request => request.url === '/api/monthly-summary' &&
+      request.params.get('month') === today.slice(0, 7))
+      .flush(summary(`${today.slice(0, 7)}-01`, 40));
+    await creation;
+    expect(store.selectedSeriesId()).toBe(8);
+  });
+
+  it('keeps today when switching to series and advances to tomorrow for planned entries', () => {
+    const today = store.currentBusinessDate();
+    store.entryDate = today;
+    store.entryMode = 'series';
+    store.onEntryModeChange();
+    expect(store.entryDate).toBe(today);
+    store.entryMode = 'planned';
+    store.onEntryModeChange();
+    expect(store.entryDate > today).toBe(true);
+  });
+
   it('registers a transfer and refreshes both balances without changing the monthly summary', async () => {
     const source = { id: 3, ownerUserId: 1, name: 'Origem', initialBalance: 100,
       estimatedBalance: 100, initialBalanceDate: '2026-01-01', active: true, type: 'CARTEIRA_DINHEIRO' as const, institutionName: null };

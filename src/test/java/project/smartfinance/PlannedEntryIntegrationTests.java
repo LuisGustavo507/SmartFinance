@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.YearMonth;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -284,6 +285,42 @@ class PlannedEntryIntegrationTests {
     }
 
     @Test
+    void seriesMayStartTodayAndRealizesTheDueOccurrenceImmediately() throws Exception {
+        Cookie csrf = csrf();
+        register(csrf, "series-today@example.test");
+        Cookie owner = login(csrf, "series-today@example.test");
+        int walletId = wallet(csrf, owner);
+        int categoryId = category(csrf, owner);
+        LocalDate today = LocalDate.now(clock);
+
+        mvc.perform(series(csrf, owner, walletId, categoryId, today, 3, null))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.length()").value(3))
+                .andExpect(jsonPath("$[0].status").value("EFETIVADO"))
+                .andExpect(jsonPath("$[0].expectedOn").value(today.toString()))
+                .andExpect(jsonPath("$[0].occurredOn").value(today.toString()))
+                .andExpect(jsonPath("$[0].effectiveAt").isNotEmpty())
+                .andExpect(jsonPath("$[1].status").value("PREVISTO"))
+                .andExpect(jsonPath("$[1].expectedOn").value(today.plusMonths(1).toString()))
+                .andExpect(jsonPath("$[2].status").value("PREVISTO"))
+                .andExpect(jsonPath("$[2].expectedOn").value(today.plusMonths(2).toString()));
+
+        mvc.perform(get("/api/monthly-summary?month=" + YearMonth.from(today))
+                        .cookie(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.realizedExpenses").value(25.00))
+                .andExpect(jsonPath("$.plannedExpenses").value(0));
+        mvc.perform(get("/api/wallets/{id}", walletId).cookie(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estimatedBalance").value(75.00));
+
+        processor.processDue();
+        mvc.perform(get("/api/wallets/{id}", walletId).cookie(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estimatedBalance").value(75.00));
+    }
+
+    @Test
     void seriesRejectsInvalidInputsWithoutPartialRowsOrCrossOwnerReferences() throws Exception {
         Cookie csrf = csrf();
         register(csrf, "series-invalid@example.test");
@@ -299,8 +336,8 @@ class PlannedEntryIntegrationTests {
                 .andExpect(status().isBadRequest());
         mvc.perform(series(csrf, owner, walletId, categoryId, future, 121, null))
                 .andExpect(status().isBadRequest());
-        mvc.perform(series(csrf, owner, walletId, categoryId, LocalDate.now(clock),
-                        3, null))
+        mvc.perform(series(csrf, owner, walletId, categoryId,
+                        LocalDate.now(clock).minusDays(1), 3, null))
                 .andExpect(status().isBadRequest());
         mvc.perform(series(csrf, owner, walletId, foreignCategoryId, future, 3, null))
                 .andExpect(status().isNotFound());

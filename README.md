@@ -142,9 +142,10 @@ o mês de `occurredOn`, inclusive para gastos retroativos; `createdAt` e
 O usuário autenticado é o proprietário, independentemente de
 `ownerUserId` enviado pelo cliente. A listagem filtra por mês e proprietário.
 Lançamentos `PREVISTO` usam a mesma carteira, categoria e entidade opcional,
-mas recebem `expectedOn` em vez de `occurredOn`. No cadastro, a data prevista precisa
-ser **posterior ao dia atual no fuso de negócio** e não anterior ao início
-da carteira.
+mas recebem `expectedOn` em vez de `occurredOn`. No cadastro, a data prevista de
+uma previsão avulsa precisa ser **posterior ao dia atual no fuso de negócio** e
+não anterior ao início da carteira. Já a primeira data de uma série finita pode
+ser hoje ou futura, sempre respeitando o início da carteira.
 Até a efetivação, não afetam o saldo estimado nem os totais realizados.
 Lançamentos `PREVISTO` e `EFETIVADO` podem ser editados ou cancelados enquanto
 seu mês de referência for o mês atual ou futuro no fuso de negócio. Desde o
@@ -240,8 +241,11 @@ ancora o mês e o dia das seguintes, também ajustadas em fins de mês. Alteraç
 ou cancelamento em série ocorre numa única transação.
 
 Uma série mensal finita é criada em uma única transação com **1 a 120**
-ocorrências, todas `PREVISTO` inicialmente. A primeira data deve ser futura
-no fuso de negócio e não anteceder o saldo inicial da carteira. Cada
+ocorrências. A primeira data deve ser hoje ou futura no fuso de negócio e não
+anteceder o saldo inicial da carteira. As ocorrências futuras nascem
+`PREVISTO`; se a série começar hoje, a primeira ocorrência já nasce
+`EFETIVADO`, com `occurredOn` igual à data prevista e `effectiveAt` igual ao
+instante da gravação. Cada
 ocorrência é um lançamento independente com `seriesId`, `occurrenceNumber`
 (de 1 ao total) e `totalOccurrences`; usa a mesma carteira, categoria,
 valor, descrição e entidade opcional. A data de cada mês é calculada a partir do **dia da

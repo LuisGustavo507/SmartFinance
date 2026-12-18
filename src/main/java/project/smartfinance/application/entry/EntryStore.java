@@ -21,7 +21,8 @@ public interface EntryStore {
 
     List<Entry> createSeries(int ownerUserId, int walletId, int categoryId, Kind kind,
             String description, BigDecimal amount, List<LocalDate> expectedDates,
-            OffsetDateTime createdAt, Integer entityId, String entityName, Necessity necessity);
+            LocalDate businessDate, OffsetDateTime createdAt, Integer entityId,
+            String entityName, Necessity necessity);
 
     List<Entry> listForOwnerAndMonth(int ownerUserId, LocalDate firstDayOfMonth,
             Integer entityId);
